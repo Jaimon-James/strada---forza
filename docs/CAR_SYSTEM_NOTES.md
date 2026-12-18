@@ -1,17 +1,27 @@
 # Strada car system notes
 
-Phase 1 investigation for the data-driven car roster. No game code was changed.
+Phase 1 of the Forza Horizon 2 car port. The three Verona cars keep their slots, garage places, cockpits and engine-sound characters. Each slot gets one Forza car's name, specs and handling, and later its body:
 
-- Source: upstream `Leonxlnx/Strada`, branch `main`, commit `49c6e86`, checked out on 2026-12-18.
+| Slot (numeric id) | Verona car today | Forza car (MediaName) | Shown as |
+| --- | --- | --- | --- |
+| 0 | Corsa 6S | `POR_911GT2_12` | Porsche 911 GT2 RS |
+| 1 | Falco R | `FER_458Speciale_15` | Ferrari 458 Speciale |
+| 2 | Strale 82 | `FER_GTO_84` | Ferrari 288 GTO |
+
+No game code was changed in this phase.
+
+- Source: upstream `Leonxlnx/Strada`, branch `main`, commit `49c6e86`, checked out on 2026-12-18. The port is on branch `forza-port`.
 - Paths are relative to the repository root. `file.js:123` means a line number in that file.
 - **Car frame** means Strada's body space: metres, +X right, +Y up, +Z toward the **rear**, origin on the ground. The front axle has a negative Z.
+- **Forza frame** means the space of the car's `Locators.xml` and models: metres, +X right, +Y up, +Z toward the **front**. See §6.1 for where its origin is.
+- **Private data.** Game files, the database and anything converted from them stay in `forza/` and `local-assets/`, which git ignores. `tools/check-local-assets.mjs` enforces this during `npm test`. This document names database fields and formulas but contains no values from the game.
 
 ## 0. Baseline
 
 | Check | Result |
 | --- | --- |
 | `npm ci` | OK |
-| `npm test` | 400 tests, 400 pass, 0 fail, about 30 s |
+| `npm test` | 403 tests, 403 pass, 0 fail, about 90 s. This is the original 400 plus 3 for the licence guard. |
 | `npm run build` | OK: 174 modules, one 1.87 MB JS chunk. The "chunk larger than 500 kB" warning was already present. |
 | `npm run dev` | Vite 7.3.8 ready on `127.0.0.1`. Vite serves any file under the project root in dev mode, but it cannot list a folder. |
 
@@ -270,7 +280,7 @@ These are derived from the formulas above and are not stored anywhere. They show
 | Implied engine power peak | 337 kW at 7240 rpm | 446 kW at 8160 rpm | 223 kW at 6860 rpm |
 | Garage power figure | 386 kW (518 hp) | 523 kW (702 hp) | 270 kW (362 hp) |
 
-The overall ratio is redline (rad/s) × rear rolling radius ÷ gear speed. The implied engine torque is `power × 745.7 × boost ÷ ω_redline × shape`. Its power peak is 13–17 % below the garage figure, so `power` acts as a scale constant rather than as the true peak of the simulated curve. This matters in Phase 4.
+The overall ratio is redline (rad/s) × rear rolling radius ÷ gear speed. The implied engine torque is `power × 745.7 × boost ÷ ω_redline × shape`. Its power peak is 13–17 % below the garage figure, so `power` acts as a scale constant rather than as the true peak of the simulated curve. The peak of `shape(x)·x` is 0.879, at x ≈ 0.93. This is why §6.4 replaces `power × shape` with a real torque curve for the Forza cars, instead of entering their real power into `power`.
 
 ### 3.4 Not modelled
 
@@ -285,7 +295,7 @@ The following have no parameter in the simulation today:
 - Final drive separately from the gear speeds
 - CdA and ClA as inputs
 
-These fields can be stored in a spec, but they must be reduced to the existing parameters (Phase 4). Otherwise new simulation code is needed, which the brief rules out.
+These fields can be stored in a spec, but they must be reduced to the existing parameters (§6). The only new simulation input proposed is the torque curve (§6.4), plus an optional per-car rear cornering factor (§8, item 6).
 
 ## 4. What the damage system needs from a car mesh
 
@@ -335,74 +345,325 @@ Inline constants that also differ per car and must be moved into the model befor
 
 A new car can start from the nearest of the three engine models (by layout and aspiration) and override `rpm`, `spacing`, turbo, lag and `teeth`. The synthesizer already accepts any `spacing` array, so an inline four or a cross-plane V8 only needs a new pattern once the inline constants are in the model.
 
-## 6. Plan for Phases 2–5
+## 6. Forza database → Strada mapping
 
-### Phase 2: data-driven definitions, Verona cars only, no change in behaviour
+### 6.1 Frames and origin
 
-1. **Record a golden trace first**, from the unchanged code. For each car, run several scripted input sequences through the headless `Drive` class: launch, braking, slalom, Tour and Sport assists, dry and wet. Save `d, l, vel, sideVel, yaw, rot, rpm, gear` every 0.25 s to `tests/fixtures/verona-golden.json`. The new test requires a match within 1e-9.
-2. Add `src/cars/schema.js` (JSDoc types and `validateCar()`) and `src/cars/verona-corsa-6s.json`, `verona-falco-r.json` and `verona-strale-82.json`.
-3. Use **two layers** in each definition:
-   - The physical sections in SI units, as listed in the brief. For the Verona cars these hold the derived values from §3.3, listed in `estimated`.
-   - A `sim` block with Strada's own parameters, holding **exactly today's numbers**. The game reads `sim`. Phase 4 adds the step that fills `sim` from the physical sections when a car has no `sim` block.
-4. Add a `style` block: shell family for shader and trim heuristics (`corsa`, `falco`, `strale`, `generic`), cockpit (0–2), engine sound base plus overrides, lamp covers and allowed liveries.
-5. Add `src/cars/index.js`, which builds the roster and keeps `lineup` and `setup` as derived exports so existing imports and tests still work. Then replace each per-car table from §2 with a lookup into the definition.
-6. Keep the numeric ids 0–2 for the Verona cars, because saves, ghosts, private drive and the traffic variants 3–5 depend on them. Add a string `id` and move saved paints and designs to be keyed by it, while still reading old saves.
+These facts come from the three cars' `Locators.xml` files and `Data_CarBody` rows.
 
-Files: new `src/cars/*` and `tests/cars.test.js`. Changed: `motor.js`, `chassis.js`, `drive.js`, `ride.js`, `thermals.js`, `casing.js`, `contact.js`, `crash-bodies.js`, `flex.js`, `glazing.js`, `rolling.js`, `torn-tread.js`, `damage.js`, `sonic-power.js`, `sonic-state.js`, `sonic-cues.js`, `engine.js`, `menu.js`, `main.js`.
+- **Axes.** +X right, +Y up, +Z forward. The front wheels have a positive Z, and the rear and mid engines a negative Z. To convert to the car frame: `x_s = x_f`, `z_s = −z_f`.
+- **Origin along the length.** The origin is midway between the front and rear bumper locators, within a few centimetres. That is also Strada's convention (§1.2). It is **not** at the middle of the wheelbase. `Data_CarBody.BottomCenterWheelbasePosZ` holds that offset, with the opposite sign to the locators' mid-wheelbase Z.
+- **Origin height.** The origin is **not on the ground**. Hub height minus tyre radius puts the ground about one stock ride height below it, and `PristineBoundingBoxMaxY` plus the ride height comes out close to `Height`. To convert: `y_s = y_f + h`, where `h` is `Data_Car.FrontStockRideHeight` at the front axle and `RearStockRideHeight` at the rear, interpolated linearly along Z between them.
+- **Wheel locators.** Their Z is the axle position and matches `Data_CarBody.Wheelbase` within 4 cm. Their X is not the tyre centre: it lies outside the tyre's outer edge, and on one car left and right differ by more than 10 cm. Track widths come from the database instead.
+
+### 6.2 Finding the rows
+
+For a car with `Data_Car.Id = N`, using stock parts only (`IsStock = 1`):
+
+| Data | Path |
+| --- | --- |
+| Car | `Data_Car` (Id = N) |
+| Body | `Data_CarBody` (Id = N × 1000) |
+| Mass and balance | `List_UpgradeCarBodyWeight` (CarBodyId = N × 1000) |
+| Engine | `List_UpgradeEngine` (Ordinal = N) → `Data_Engine` (EngineID) |
+| Torque curve | `List_UpgradeEngineCamshaft` (EngineID) → `List_TorqueCurve` (TorqueCurveID = TorqueCurveFullThrottleID). The values are in columns `v0`, `v1`, … |
+| Boost | `List_UpgradeEngineTurboSingle`, `…TurboTwin`, `…DSC` or `…CSC` (EngineID) |
+| Gearbox and differential | `List_UpgradeDrivetrain` (Ordinal = N) → `List_UpgradeDrivetrainTransmission` and `List_UpgradeDrivetrainDifferential` (DrivetrainID) |
+| Springs and dampers | `List_UpgradeSpringDamper` (Ordinal = N) → `List_SpringDamperPhysics`, one row each for front and rear. The stock values are in the `Def…` columns. |
+| Anti-roll bars | `List_UpgradeAntiSwayFront` and `…Rear` → `List_AntiSwayPhysics.DefSwaybarStiffness` |
+| Brakes | `List_UpgradeBrakes` (Ordinal = N) |
+| Tyres | Sizes are in `Data_Car`. Compound: `List_UpgradeTireCompound` → `List_TireCompound` |
+| Lookups | `Data_Car.MakeID` → `List_CarMake.ManufacturerCode`. `Data_Car.PowertrainID` → `Powertrains`, whose `DrivetrainId` → `List_DriveType` and `EnginePlacementId` → `List_EnginePlacement`. `Data_Engine.ConfigID` → `List_EngineConfig`, `CylinderID` → `List_Cylinders.Number`, `AspirationID_Stock` → `List_Aspiration`. |
+
+Units and traps found in Phase 0, beyond those in the brief:
+
+- `Data_Car.SimPeakPower` is in units of 100 W and `SimPeakTorque` in units of 100 N·m. For the three cars, both match the published manufacturer figures.
+- The other `Sim…` fields are the game's own computed results, in these units:
+  - `SimPeakAngVel`, `SimPeakTorqueAngVel` and `SimRedlineAngVel`: rad/s
+  - `SimTopSpeed`: m/s
+  - `SimBrakeDistance60MPH` and `…100MPH`: metres
+  - `SimLatGees…`: g
+- `Time:0-100-sec` is 0–100 **mph**, like `Time:0-60-sec` and `TopSpeed-mph`.
+- `ModelFrontTrackOuter` and `ModelRearTrackOuter` are measured to the outer tyre edges.
+- `NumGears` includes reverse (`GearRatio0`). Unused gears are −1.
+- In the torque curve, the last value is a negative end marker. The values are spaced `TorqueCurveMaxRPM / (NumRPMEntriesArray − 1)` apart, starting at 0 rpm.
+- `List_UpgradeBrakes.BrakeBiasSlider` is a neutral tuning slider set to 0.5, not a brake balance.
+- `Data_Car.SteerMaxAngle` has the same value for all three cars, so it is not a road-wheel lock.
+- `Data_Car.CurbWeight` is in units of 100 kg. Use `List_UpgradeCarBodyWeight.Mass` instead.
+- The differential's torque-split column is spelled `RearToqueSplit`.
+
+### 6.3 Field by field
+
+Status values:
+
+| Status | Meaning |
+| --- | --- |
+| **exact** | Copied, with at most a unit change |
+| **derived** | Computed from exact fields with plain geometry or physics |
+| **estimated** | An assumption or approximation. Listed in the spec's `estimated`. |
+| **scaled** | Forza tuning units or game results, made relative and multiplied by a named global factor (§6.5). Listed in `estimated`. |
+| **slot** | Kept from the Verona car in the same slot |
+| **hand** | Written by hand in the converter's car table, not taken from the game |
+| **unused** | Stored in the spec for reference. Nothing in Strada reads it. |
+
+**Phase** says when a value takes effect:
+
+- **3:** physics, with the Verona bodies.
+- **4:** with the Forza bodies.
+
+Values tied to the body's shape stay with the Verona body until Phase 4, so the visible car and its collision shape always agree.
+
+**Identity and garage**
+
+| Strada parameter (where) | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| spec `id` | MediaName | As is | exact | 3 |
+| `lineup.name` | None: `DisplayName` is a localisation code | "Porsche 911 GT2 RS", "Ferrari 458 Speciale", "Ferrari 288 GTO" | hand | 3 |
+| `lineup.year` | `Data_Car.Year` | As text | exact | 3 |
+| spec `make` | `List_CarMake.ManufacturerCode` | POR → Porsche, FER → Ferrari | hand | 3 |
+| `lineup.type` | `List_EngineConfig`, `List_Cylinders`, `List_Aspiration` | For example "Twin-turbo flat six" | derived | 3 |
+| `lineup.tint`, cockpit, dials, garage place | None | Slot value | slot | 3 |
+
+**Mass, balance and size**
+
+| Strada parameter (where) | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| `lineup.weight` (kg) | `List_UpgradeCarBodyWeight.Mass` | As is | exact | 3 |
+| `setup.front` | `CMBackFront` | As is (front share) | exact | 3 |
+| `setup.height` (m) | `CMHeight` | As is. Assumed to be measured from the ground. | exact | 3 |
+| `setup.inertia` (m²) | `Data_CarBody.Length`, `Width` | `0.757 × (L² + W²) / 12`. The 0.757 is fitted to the three Verona cars, which range from 0.747 to 0.765. | estimated | 3 |
+| `setup.wb` (m) | `Data_CarBody.Wheelbase` | As is, checked against the wheel locators | exact | 3 |
+| Axle Z, STR1 `front` and `rear` (`ride.js`, model) | `carLocator_wheelLF.z`, `carLocator_wheelLR.z` | `z_s = −z_f` | exact | 4 |
+| Hub offset, STR1 `offset` | `ModelFrontTrackOuter`, `ModelRearTrackOuter`, `FrontTireWidthMM`, `RearTireWidthMM` | `((T_F − w_F) + (T_R − w_R)) / 4`: the mean half track at the tyre centres. Strada has one value for both axles. | derived | 4 |
+| `setup.nose`, `setup.tail`, hull (`contact.js`) | `Data_CarBody.Length`, `carLocator_bumperF.z`, `carLocator_bumperR.z` | Split `Length` in the ratio of the two bumper distances | estimated | 4 |
+| `lineup.edge` (m) | `Data_CarBody.Width` | `Width / 2` | exact | 4 |
+| Damage `contactFrame` clamp | `Data_CarBody.Length`, `Width`, `Height` | A per-car envelope instead of the Verona one | derived | 4 |
+| Model height | `FrontStockRideHeight`, `RearStockRideHeight` | `y_s = y_f + h` (§6.1) | derived | 4 |
+
+**Tyres and grip**
+
+| Strada parameter (where) | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| `setup.radius` (m, rear; wheel speed for ABS and traction control) | `RearTireWidthMM`, `RearTireAspect`, `RearWheelDiameterIN` | `r = 0.0127 × D + W × A / 100 000`: the unloaded radius | derived | 3 |
+| STR1 `radius` and `frontRadius` (wheel model) | The same fields, front and rear | The same formula | derived | 4 |
+| `lineup.grip` | `Data_Car.SimLatGees60MPH` | `GRIP_SCALE × SimLatGees60MPH` | scaled | 3 |
+| `setup.corner` | Nothing usable | Slot value, tuned with the bench | slot | 3 |
+| Rear cornering factor (1.082, shared) | Spring and anti-roll bar front/rear balance | See §8, item 6 | unused unless approved | 3 |
+| `skimStart` (km/h) | Tyre width | Slot value | slot | 3 |
+| Tyre lip, sidewall and tread width (`flex.js`, `torn-tread.js`, `rolling.js`) | Tyre sizes | Sidewall `W × A / 100 000`, width `W / 1000` | derived | 4 |
+| Tyre compound | `List_TireCompound` | Stored | unused | – |
+
+**Powertrain**
+
+| Strada parameter (where) | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| `sim.curve` (new; N·m at rpm) | `List_TorqueCurve` values and `TorqueScale`; camshaft `TorqueCurveMaxRPM` and `NumRPMEntriesArray`; boost `MaxScale`; `Data_Car.SimPeakPower` | §6.4 | derived. Spreading the boost evenly over the rpm range is estimated. | 3 |
+| `lineup.power` (hp; garage and drag) | `Data_Car.SimPeakPower` | `SimPeakPower × 100 / 745.7` | exact | 3 |
+| Peak torque (garage) | `SimPeakTorque`, `SimPeakTorqueAngVel` | `× 100` N·m at `ω × 30 / π` rpm | exact | 3 |
+| `setup.boost` | None | 1, because the curve already includes the boost | derived | 3 |
+| `setup.delivery` (s; throttle and boost build-up) | Aspiration | Slot value | slot | 3 |
+| `setup.redline` (rpm; also the limiter) | Camshaft `RedlineRPM` | As is | exact | 3 |
+| Idle (917 rpm, shared) | Camshaft `StallRPM` is the stall speed, not idle | Shared value kept | – | – |
+| `setup.gears` (km/h at redline) | `GearRatio1` … `GearRatio8`, `FinalDriveRatio`, `NumGears`, rear radius | `v_i = 3.6 × (redline × π / 30) × r / (g_i × FinalDriveRatio)` | derived | 3 |
+| Reverse (48 km/h, shared) | `GearRatio0` | Shared value kept | – | – |
+| Upshift time (s, `chassis.js:52`) | `GearShiftTime` | As is | exact | 3 |
+| `setup.drive` (front torque share) | `List_DriveType` via `Powertrains`; `RearToqueSplit` | RWD 0, FWD 1, AWD `1 − RearToqueSplit` | exact | 3 |
+| Differential | `…LimitedSlipTorqueAccel`, `…Decel` | Stored | unused | – |
+
+**Top speed, aero, suspension, brakes and steering**
+
+| Strada parameter (where) | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| `lineup.speed` (km/h) | None: the real-world figure, by your decision | As is. Strada derives drag from it. | hand | 3 |
+| Drag | `BodyAeroLongitudinalDrag`, `GameDragScale` | Stored. Strada derives drag from power and top speed. | unused | – |
+| `setup.aero` (g per (m/s)²) | `BodyAeroForwardDownforceFront` + `…Rear`, mass | `AERO_SCALE × (DF_F + DF_R) / mass` | scaled | 3 |
+| Corsa active wing (`aero.js` motion, `thermals.js` `wingDragN`) | None. The 911 has a fixed wing. | Off for the 911 spec. The fixed wing is part of `aero`. | derived | 3 |
+| `setup.spring` (visible body motion only) | `List_SpringDamperPhysics.DefSpringRate`, front and rear; mass | `SPRING_SCALE × √(((k_F + k_R) / 2) / mass)` | scaled | 3 |
+| Damping, anti-roll bars | `DefDampenBumpRate`, `DefDampenReboundRate`, `DefSwaybarStiffness` | Stored (§8, item 6) | unused | – |
+| `setup.brakes` (static front bias) | No balance field | Slot value | slot | 3 |
+| Disc heat capacity (`thermals.js` `brakeSets`) | `FrontBrakeSizeMM`, `RearBrakeSizeMM` | `C = C_slot × (D / D_slot)²`, with `D_slot = 2 × 0.782 × rim radius` from `coachwork.py` `rotor()`. Assumes equal disc thickness. | estimated | 3 |
+| Pad fade and cooling | None | Slot value | slot | 3 |
+| `setup.lock` (rad) | `SteerMaxAngle` is not a road-wheel lock | Slot value | slot | 3 |
+
+**Engine sound** (the `sonic-power.js` bank, per slot)
+
+| Strada parameter | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| `rpm` | `RedlineRPM` | As is | exact | 3 |
+| `spacing` (firing intervals; its length is the cylinder count) | `List_EngineConfig`, `List_Cylinders.Number` | Flat six: six equal intervals. Flat-plane V8: eight equal intervals. The crank type is not in the database. | derived and hand | 3 |
+| `turbo`, `lag` | `List_Aspiration` | No turbo: `turbo` set to 0. Turbo: slot values. | slot | 3 |
+| `teeth` (one per forward gear) | `NumGears` | The slot's first n values, extended if the car has more gears | estimated | 3 |
+| All other synth fields, cabin filter, gear-change sounds | None | Slot values: this is the slot's sound character | slot | 3 |
+| `Audio_Engine`, `Audio_Exhaust`, `Audio_Intake` | Locators | Stored. The synth has no source positions. | unused | – |
+
+**Cockpit, cameras and lamps**
+
+| Strada parameter | Forza source | Conversion | Status | Phase |
+| --- | --- | --- | --- | --- |
+| Cockpit interior and dials | None | Slot | slot | 3 |
+| Driver eye and cockpit position | `carLocator_seatCamLF` | Move the Verona interior and its eye together, so the eye sits at the seat locator | derived | 4 |
+| Hood, bumper and mirror cameras | `Data_CarBody` size, `carLocator_bumperF` | Derived from the body size | derived | 4 |
+| Lamps | `carLocator_headlightL/R`, `carLocator_taillightL/R` | Strada finds lamps by finish slot on the mesh. The locators check the material mapping. | unused (check only) | 4 |
+| Exhausts | `carLocator_Exhaust_…` | Stored. Nothing in Strada emits from the tailpipes today. | unused | – |
+
+**Benchmark reference** (`spec.reference`)
+
+| Figure | Source | Status |
+| --- | --- | --- |
+| 0–100 km/h, 0–200 km/h, top speed | Manufacturer figures, each with its source | hand |
+| 100–0 km/h braking, steady cornering | Published road tests where they exist. Otherwise `SimBrakeDistance60MPH` and `SimLatGees60MPH`, marked as game figures. | hand, or exact for the game figures |
+| Database comparison column | `Time:0-60-sec`, `Time:0-100-sec` (both mph), `TopSpeed-mph` | Shown only, converted with mph × 1.609 |
+
+### 6.4 Torque curve mode
+
+Today's drive force per kg in `chassis.js` `powertrain()` is:
+
+`demand = driveLoad × (hp × 745.7 × 0.893 / mass) × shape(rpm / redline) × boost / v_gear`
+
+Here `v_gear` is the gear's road speed at redline, in m/s. `ω_redline / v_gear` equals the overall ratio divided by the tyre radius, so a real torque curve fits the same formula:
+
+`demand = driveLoad × T(rpm) × ω_redline × 0.893 / mass / v_gear`, with `ω_redline = redline × π / 30`.
+
+The change is therefore one branch: when `sim.curve` exists, use `T(rpm) × ω_redline` in place of `hp × 745.7 × shape × boost`. Everything else stays: throttle, limiter, shift cut, drag and the top-speed fade. The Verona cars have no curve, so they behave as before, and the Phase 2 equivalence test proves it.
+
+The curve comes from the database in three steps:
+
+1. `rpm_i = i × TorqueCurveMaxRPM / (NumRPMEntriesArray − 1)`. Drop the negative end marker and any points above the redline.
+2. `T_i = v_i × TorqueScale × MaxScale`. `MaxScale` is 1 for an engine without forced induction.
+3. Normalise the curve so its peak power equals `SimPeakPower`: `k = SimPeakPower × 100 / max_i(T_i × rpm_i × π / 30)`, then `T_i ← k × T_i`.
+
+Step 3 removes the 5–8 % excess mentioned in the brief. For the three cars, the normalised curve reproduces both the database's peak power and its peak torque, and so the manufacturer figures. Turbo spool is not in the curve; the slot's `delivery` value keeps handling it.
+
+Drag keeps today's formula, with `power` set to the real peak power. Each of the three cars reaches its real top speed in top gear, close to its power peak. So drag and the top-speed fade work as they do now.
+
+### 6.5 Global factors
+
+Four named constants in the converter turn Forza units into Strada's:
+
+| Factor | Rule |
+| --- | --- |
+| `INERTIA_K` = 0.757 | Fitted to the Verona cars (§6.3) |
+| `GRIP_SCALE` | Makes the mean `grip` of the three Forza cars equal the mean of the three Verona cars today, 1.073 |
+| `AERO_SCALE` | The same rule for `aero`, mean 1.427e-4 |
+| `SPRING_SCALE` | The same rule for `spring`, mean 0.996 |
+
+Taken together, the three cars stay as grippy and as stiff as Strada's cars are today, which keeps the Strada feel. The differences between the cars come from Forza. The converter computes the factors on each run from the three slot cars and prints them. Changing one car therefore changes the factors for all three; a fixed value can be set in the converter instead. Bench tuning changes only these factors or single spec values.
+
+## 7. Plan for Phases 2–5
+
+### Phase 2: data-driven definitions, Verona cars only, same behaviour
+
+1. **Record a golden trace first**, from the unchanged code. For each car, run scripted inputs through the headless `Drive` class: launch, braking, slalom, Tour and Sport assists, dry and wet. Save `d, l, vel, sideVel, yaw, rot, rpm, gear` every 0.25 s to `tests/fixtures/verona-golden.json`. The new test requires a match within 1e-9.
+2. **Add `src/cars/schema.js`**, with JSDoc types and `validateCar()`. It covers the sections in the brief, in SI units: `id`, `displayName`, `year`, `make`, `source`, `model`, `dimensions`, `mass`, `engine`, `drivetrain`, `tyres`, `suspension`, `brakes`, `aero`, `steering`, `audio`, `cockpit`, `estimated`, `reference`. It adds two blocks:
+   - `sim`: Strada's own parameters (§3.2), which the game reads. For the Verona cars it holds exactly today's numbers.
+   - `style`: the slot (0–2). It chooses the shell rules, cockpit, sound character, lamp covers and liveries.
+3. **Add the three Verona definitions** as plain JS modules: `src/cars/verona-corsa-6s.js`, `verona-falco-r.js` and `verona-strale-82.js`. Plain JS needs no JSON import attributes, so Vite and Node read them the same way. Their SI sections hold the §3.3 values, listed in `estimated`.
+4. **Add `src/cars/index.js`**, which builds the roster. It keeps `lineup` and `setup` as derived exports, so existing imports and tests keep working. Each per-car table in §2 then becomes a lookup into the definition. This is done in small commits: simulation, garage, audio, damage, AI.
+5. **Keep the numeric slot ids 0–2.** Saves, ghosts, private drive and the traffic variants 3–5 depend on them.
+
+New files: `src/cars/*`, `tests/cars.test.js` and `tests/fixtures/verona-golden.json`.
+
+Changed files:
+- Simulation: `chassis.js`, `drive.js`, `ride.js`, `thermals.js`, `casing.js`, `contact.js`
+- Body, damage and wheels: `motor.js`, `crash-bodies.js`, `flex.js`, `glazing.js`, `rolling.js`, `torn-tread.js`, `damage.js`, `aero.js`
+- Audio: `sonic-power.js`, `sonic-state.js`, `sonic-cues.js`, `engine.js`
+- Garage and saves: `menu.js`, `main.js`, `classification.js`
 
 Risks:
+- **Exact equality** breaks if any floating-point expression is reordered. Formulas will be moved verbatim, and the golden test catches any drift.
+- **The audio worklet cannot import modules**, so engine data must travel in the bank (§5).
+- **Variant ids:** `variant` 3–5 already means a traffic car in about ten places.
 
-- **JSON in both Vite and plain Node tests.** This needs `import … with {type:'json'}`. Node 24 supports it, and I will confirm that the Vite 7 build accepts it before relying on it. Fallback: the same definitions as `.js` modules.
-- **Exact equality.** Reordering any floating-point expression changes results at about 1e-15. Formulas will be moved verbatim, and the golden test will catch drift.
-- **Audio worklet isolation** (§5): engine data must travel in the bank.
-- **Id collisions.** `variant` values 3–5 already mean the traffic cars in about ten places, so local cars must not get numeric ids 3–5.
+### Phase 3: Forza handling in the three slots, on Verona bodies
 
-### Phase 3: local car loader (dev only)
+1. **`tools/forza-to-strada.mjs`** runs on Node 24 with no new dependency. It:
+   - reads `forza/db/gamedbRC.slt` without changing it, through the built-in `node:sqlite`. You chose this; `export_fh2_specs.py` is not in the workspace.
+   - reads `Locators.xml` from each car zip with a small ZIP reader built on the central directory and `zlib.inflateRawSync`.
+   - holds a hand-written table: slot, MediaName, display name, crank type, and real-world reference figures with their sources.
+   - applies §6 and writes `local-assets/cars/<MediaName>/spec.json` and `local-assets/cars/index.json` (slot → id).
+   - prints the derived values, the global factors and every `estimated` field.
+2. **`chassis.js` gets torque curve mode** (§6.4), used only when `sim.curve` exists.
+3. **Dev loading.** In `npm run dev`, a guarded branch (`import.meta.env.DEV`) fetches `/local-assets/cars/index.json`. If it exists, each slot's `sim` and display data come from its spec; otherwise the Verona definitions stay. A `?verona` URL switch turns it off, so the same slot can be driven both ways for comparison. The loader is a separate module imported only inside that branch, so the build drops it. The licence guard already fails if `local-assets` appears in `dist/`. No `vite.config.js` is needed.
+4. **`tools/car-bench.mjs`** runs headless with the same `Drive` class. A Node module hook substitutes a flat straight or a constant 100 m radius road for `route.js`, so no game code changes. It measures 0–100 km/h, 0–200 km/h, top speed, 100–0 km/h braking distance and steady cornering on a 100 m radius. It prints each result beside `reference` and the database figures, with the percentage difference. It also runs the Verona definitions, as a baseline.
+5. **Tune** through spec values or the §6.5 factors until each result is within about 10 % of its reference. Keyboard and gamepad response and the assists stay as they are.
+6. **Reference figures:**
+   - 0–100 km/h, 0–200 km/h and top speed: manufacturer claims.
+   - Braking and lateral grip: published road tests, with their sources.
+   - Where no reliable figure exists, the database figure is shown and marked.
 
-1. Add `local-assets/` to `.gitignore`, except `local-assets/README.md`.
-2. Add `vite.config.js`; the project has none today. It contains one plugin with `apply: 'serve'` that answers `GET /@local-cars/index.json` by scanning `local-assets/cars/*/spec.json`. It uses no glob imports, so nothing can be bundled. Client code runs only under `import.meta.env.DEV && import.meta.env.VITE_LOCAL_CARS === '1'`. Vite replaces that with `false` in builds, so the branch is removed.
-3. Add `src/cars/local.js`. It fetches the index, validates each spec, loads `model.glb` with `GLTFLoader` (already in the `three` package; Draco or KTX2 only if a file needs it) and converts it to the same `data` object as an STR1 packet:
-   - Fix axes and scale from the spec. Merge the body meshes into one geometry in the car frame, origin on the ground.
-   - Build the finish attribute from a material map: `spec.model.materials`, with defaults matched by common names (paint/body, glass/window, chrome, rubber/tyre, light/lamp, carbon). Print unmapped materials to the console.
-   - Find the FL, FR, RL and RR wheel nodes by name or by the spec mapping. Read the hub offset, radii and axle Z from their bounds, and use one wheel as the wheel master, as STR1 does.
-   - Use `model-lite.glb` if supplied, otherwise simplify at load time, for the puddle reflection and the ghost.
-4. **Rendering:** reuse `Motor` and its shader, so lighting, rain, dirt and reflections match. Add a `generic` style flag that turns off Verona-only coordinate rules (headlamp optics, window-pane cabin view, livery stripes). **GLB textures are not used** on this path, because the car shader has no texture input.
-5. **Damage:** simplified mode as described in §4.
-6. **Cockpit:** `spec.cockpit` picks interior 0, 1 or 2. Hood and bumper camera offsets are derived per car from the model's size.
-7. **Solo only:** local cars are hidden in private drive and the race grid. Ghosts for them are not saved, or saved under their string id.
-8. **Leak check:** add `tools/check-local-assets.mjs` to `npm test`. It fails if any of these is true:
-   - `git ls-files` lists anything under `local-assets/` other than the README.
-   - A tracked file or a file in `dist/` or `play/` has a model or game-data extension (`.glb`, `.gltf`, `.carbin`, and other Forza formats).
-   - A file in `dist/`, `play/` or `public/` has the same SHA-256 as any file in `local-assets/`.
-   - A built bundle contains the string `local-assets`.
-9. **Performance:** report triangles and draw calls per car. The budget is one Verona hero car: about 123k body triangles, 4 × about 10k wheel triangles and about 10 draws including the reflector.
+New files:
+- `tools/forza-to-strada.mjs`, `tools/car-bench.mjs`, `src/cars/local.js`
+- Tests for the converter's formulas, using made-up inputs rather than game data
+- A test for the curve mode
 
-Risks: models with axes other than Y-up or +Z forward; wheels merged into the body; arbitrary material names; flipped normals; cars larger than the damage clamp; lost texture detail (badges, grilles); the time it takes to simplify a large model at load.
+Changed files: `chassis.js`, `src/cars/index.js` and `main.js` (the dev hook).
 
-### Phase 4: handling from real data
+Risks:
+- **Forza physics on Verona bodies.** The visible wheels and the collision shape follow the Verona body (§6.3, Phase column), so the wheelbase and wheel positions can look off by up to 0.2 m.
+- **Arcade terms limit accuracy.** The Tour assist's +6.5 % grip, stability control and the shared 16.42 m/s² brake request limit how close braking and cornering can get without per-car values.
+- **The 911 replaces the AWD Corsa.** Launches will feel different, which is intended.
+- **Dev specs could leak into shared play.** Specs loaded in dev must stay out of ghosts and private drives (§8, item 11).
 
-- **Mapper from physical to `sim`**, with every formula documented here, for example:
-  - gear speeds from ratios, final drive and tyre radius
-  - `aero` from ClA
-  - `inertia` from Izz, or estimated from length and width
-  - `spring` from spring rate and sprung mass
-  - grip and `corner` from tyre width and compound
-- **Torque curve:** for local cars only, replace `power × shape` with the spec curve, and build a curve from the power and torque peaks when only peaks are given. The Verona formula stays.
-- **Top speed:** derive it from power, CdA and gearing instead of entering it, so that the benchmark's top speed is a real result.
-- **`tools/car-bench.mjs`:** a headless benchmark. A Node module hook substitutes a flat straight or a constant 100 m radius road for `route.js`, so no game code changes. Reference figures come from `spec.reference`.
-- **Risks:** the arcade terms (Tour grip +6.5 %, stability control, the fixed 16.42 m/s² brake request) limit how close real data can get. Braking distance within 10 % needs per-car brake and grip values. Steady-state cornering on a 100 m radius needs the steering assist off.
+### Phase 4: Forza bodies, dev only
+
+1. **Check for an installed converter** for ForzaTech `.modelbin` bundles, for example Nenkai's ForzaTools. If none works, stop and say what to install. No home-made `.modelbin` parser unless you ask.
+2. **Load your converted model.** From `local-assets/cars/<id>/model.glb`, `src/cars/local-model.js` loads it with `GLTFLoader` and builds the same data object as an STR1 packet. `Motor`, damage, reflections and the ghost then need no new code paths. The loader:
+   - uses stock `_a` parts only, with axes and height set as in §6.1.
+   - maps materials to finish slots: paint, glass, chrome, rubber, lamps and carbon. It reports any material it can't map. Textures are dropped (§8, item 9).
+   - keeps one wheel master, as today. It adds a per-axle width scale for cars whose rear tyres are wider than the front, because only one of the three cars has its own rear wheel model.
+   - switches the body-tied values in §6.3 (the Phase 4 rows) to the Forza car.
+3. **Damage.** Forza part names map to finish slots and to the existing trim rules for mirrors and the plate. Anything unmapped falls back to the simplified mode in §4.
+4. **Low detail.** `__SLOD` covers only a few hidden parts, so the low-detail model (reflection, ghost, chase LOD) has to be a decimated copy. It is best made in Blender during your conversion.
+5. **Budget.** Measure triangles and draw calls per car against each `fidelity.js` preset and the Verona budget: about 123k body triangles, 4 × about 10k wheel triangles, and about 10 draws including the reflector. Suggest a decimation level for any car over budget.
+6. **Fallback.** If no converter works, scale the Verona bodies to each Forza car's length, width, height and axle positions as placeholders.
+
+New files: `src/cars/local-model.js`.
+
+Changed files:
+- `motor.js`: wheel width scale and generic shell rules
+- `cockpit.js`: per-car offset
+- `renderer.js`: per-car cameras
+- The damage clamp and trim tables
+
+Risks:
+- Arbitrary part and material names
+- Flipped normals
+- Parts that live in the shared library folder instead of the car's zip
+- Lost badge and grille detail
+- Load time for large models
 
 ### Phase 5: map sections, design only
 
-Write `docs/MAP_SECTIONS_PLAN.md` from `route.js`, the landscape worker's 80 m packets and the terrain tables (`crinale.mjs`, `riva.mjs`, `relief.mjs`). No code.
+Write `docs/MAP_SECTIONS_PLAN.md`. It covers:
+- adding sections through the `route.js` streaming, the 80 m landscape packets and the terrain tools (`crinale.mjs`, `riva.mjs`, `relief.mjs`).
+- how `forza/physics/surfaceTypes.xml` could set the grip of new surfaces.
 
-## 7. Conflicts with the brief that need a decision
+No code.
 
-1. **Named panels and pivots.** Strada has none, and damage keys on material slots. Proposal: the spec `model` section names only wheels, plus an optional steering wheel and brake discs. A material map replaces `damagePanels`.
-2. **"Exactly the same values" with an SI-only schema.** Several parameters (`corner`, `delivery`, `boost`, `spring`) have no SI source. Proposal: the two-layer spec (`sim` plus physical sections).
-3. **Top speed is an input.** Proposal: derive it from the spec in Phase 4.
-4. **Origin.** The brief says the centre of the wheelbase; Strada uses the middle of the body length, with the front axle at about −1.2 m. Proposal: follow Strada's convention, because the shared camera offsets and the damage clamp assume it. Axle positions still come from the wheels.
-5. **GLB textures are dropped** so the cars match the art style. Possible later: an optional texture for badges and grilles, blended into the paint slot. This needs extra shader work.
-6. **Private drive, the AI race grid and ghosts accept only Verona ids** (the server validates 0–2). Proposal: local cars are solo only, in free drive and in time trials without saved ghosts.
-7. **Cameras and the cockpit eye are shared by all cars.** Proposal: per-car hood, bumper and mirror camera offsets in Phase 3. The exterior is hidden in the driver's view, so a reused cockpit is fine there.
-8. **The repository.** The workspace was empty, so upstream `main` was checked out here with `origin` pointing at upstream. If your fork has changes, point `origin` at it before Phase 2.
+## 8. Where the brief and the code disagree
+
+Each item includes the smallest change I propose.
+
+1. **The locator origin is not on the ground** (§6.1). It is at ride height. The converter adds the stock ride height.
+2. **"Origin on the ground at the middle of the wheelbase"** (brief, Phase 4). Strada's origin is at the middle of the body length, and the shared cameras and the damage clamp assume that. The Forza origin is already at mid-length, so only the height changes.
+3. **Wheel positions from `Locators.xml`** (brief, Phase 3). The locators give good axle Z values, but their X lies outside the tyres and is not symmetric on every car. Track widths come from `Data_CarBody` instead.
+4. **Torque curve as `[rpm, N·m]` pairs.** Strada has no curve today. The smallest change is the torque curve mode in §6.4, used only by cars that have a curve.
+5. **Top speed is an input in Strada.** It becomes the real-world figure, and drag is derived from it, as now. So the bench top speed matches by construction, and the bench still shows whether the gearing and power can reach it. Deriving top speed from a drag area instead would change the Verona cars. It would also need Cd·A data, and the database's aero fields are in units I can't confirm.
+6. **Springs, dampers and anti-roll bars "keeping each car's front/rear balance".** In Strada these only move the visible body. Handling uses one cornering stiffness with a fixed rear factor of 1.082.
+   - Proposal: the average spring rate sets `spring` (§6.3), and the rest is stored.
+   - Optional: make the rear factor a per-car value, derived from the front/rear roll-stiffness share. The default 1.082 keeps the Verona cars identical. Your decision.
+7. **An SI-only schema with "exactly the same values" for the Verona cars.** Several Strada parameters (`corner`, `delivery`, `boost`, `spring`) have no SI meaning. The two-layer spec (SI sections plus `sim`) solves this.
+8. **Named damage panels.** Strada has none; damage keys on finish slots and coordinates (§4). A material map replaces the list of panels.
+9. **Forza textures.** The car shader has no texture input, so the bodies take Strada's paint and finishes. That keeps the art style and paint selection, but badges and grilles lose their printed detail. A texture path could be added later, but it is shader work.
+10. **Keeping a slot's sound with a different engine.** The 458's V8 takes the Falco's V10 slot, and the 288 GTO's V8 takes the Strale's V6 slot.
+    - Each slot keeps its exhaust and intake sound, engine mounts and cabin sound.
+    - `spacing` must change to eight cylinders. The inline per-id constants in `sonic-power.js` stay with the slot.
+    - The crank type is not in the database, so both Ferraris are assumed to be flat-plane.
+11. **Ghosts and private drives.** The slots keep their ids, so these keep working. But a dev player driving a Forza spec could meet a production player, and ghost times would mix two kinds of physics. Proposal: while local specs are loaded, ghosts and times are saved under a separate key, and private drive warns or uses the Verona specs.
+12. **The Corsa's active rear wing and AWD** do not apply to the 911. Its spec turns the wing physics off and sets RWD. The Verona body still shows the wing until Phase 4.
+13. **"Mirror the single wheel to all four corners"** (brief, Phase 4). Two of the cars have rear tyres much wider than the front. Proposal: a per-axle width scale in `motor.js`. The one car with a rear wheel model uses that model.
+14. **"`__SLOD` versions for lower presets."** They exist only for a few hidden parts, so the low-detail body has to be a decimated copy.
+15. **Seat camera from `Locators.xml`** while reusing the Verona cockpits. Moving only the eye would misplace it inside the Verona interior. Proposal: from Phase 4, move the interior and the eye together to the seat locator. In Phase 3 the eye stays where it is.
+16. **Database reference figures.** You chose real-world figures. The database's own "real-world" times are for 0–60 mph and 0–100 mph, and its top speeds for two of the cars are well above the manufacturer figures. They are shown only for comparison.
+17. **`export_fh2_specs.py`** is not in the workspace. The converter reads the database directly, as you decided.
+18. **Doors and mirrors in a shared folder.** One car's doors, handles and mirrors are in `forza/cars/_library/`, not in its own zip. The Phase 4 conversion must include them.
