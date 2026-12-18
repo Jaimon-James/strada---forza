@@ -19,3 +19,31 @@ export const brakeSets=derived.map(d=>d.brakeSet)
 export const raceNumbers=derived.map(d=>d.raceNumber)
 export const engineSounds=derived.map(d=>d.sound)
 export const soundCharacters=cars.map(car=>car.audio.character)
+
+// Puts a car into its slot, replacing every derived table entry in place so
+// that modules holding these arrays see the change. Values computed from the
+// tables when a module loads (collision hulls, wheel patches) keep the slot's
+// body, which is what a stand-in body needs.
+export function applyCar(car){
+  assertCar(car)
+  const slot=car.slot,d=derive(car)
+  cars[slot]=car
+  lineup[slot]=d.lineup
+  setup[slot]=d.setup
+  upshift[slot]=d.upshift
+  skimStart[slot]=d.skimStart
+  patchHubs[slot]=d.patch
+  brakeSets[slot]=d.brakeSet
+  raceNumbers[slot]=d.raceNumber
+  engineSounds[slot]=d.sound
+  soundCharacters[slot]=car.audio.character
+}
+
+// Local development only: private cars converted from your own game files
+// (tools/forza-to-strada.mjs) replace the slots before the game starts.
+// Vite replaces import.meta.env.DEV with false in a build, which removes
+// this branch and src/cars/local.js from it. Node has no import.meta.env.
+if(import.meta.env&&import.meta.env.DEV){
+  const {loadLocalCars}=await import('./local.js')
+  await loadLocalCars(applyCar)
+}
