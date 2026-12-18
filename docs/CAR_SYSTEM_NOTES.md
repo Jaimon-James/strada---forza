@@ -391,6 +391,7 @@ Units and traps found in Phase 0, beyond those in the brief:
 - `Data_Car.SteerMaxAngle` has the same value for all three cars, so it is not a road-wheel lock.
 - `Data_Car.CurbWeight` is in units of 100 kg. Use `List_UpgradeCarBodyWeight.Mass` instead.
 - The differential's torque-split column is spelled `RearToqueSplit`.
+- **Suspension units (inferred).** The `Def…` spring rates behave like wheel rates in N/mm, and the damper rates like N·s/mm. With those units, all three cars come out at front and rear natural frequencies of 2–2.7 Hz and damping ratios of 0.45–1.0, which are typical for road and track cars. Two of the cars have identical front and rear frequencies, as a chassis engineer would set them. Anti-roll bar stiffness is assumed to be in the same unit as the springs. The converter applies these units and lists them in `estimated`.
 
 ### 6.3 Field by field
 
@@ -448,7 +449,7 @@ Values tied to the body's shape stay with the Verona body until Phase 4, so the 
 | STR1 `radius` and `frontRadius` (wheel model) | The same fields, front and rear | The same formula | derived | 4 |
 | `lineup.grip` | `Data_Car.SimLatGees60MPH` | `GRIP_SCALE × SimLatGees60MPH` | scaled | 3 |
 | `setup.corner` | Nothing usable | Slot value, tuned with the bench | slot | 3 |
-| Rear cornering factor (1.082, shared) | Spring and anti-roll bar front/rear balance | See §8, item 6 | unused unless approved | 3 |
+| Front/rear handling balance (new; `ride.js`, `chassis.js`) | `DefSpringRate` and `DefSwaybarStiffness` per axle, track per axle, `CMBackFront` | Roll stiffness per axle `K_i = (k_spring,i + k_arb,i) × t_i² / 2`. Front share `φ = K_F / (K_F + K_R)`. Each axle's lateral load transfer is scaled by `q_i = φ_i / w_i` (§6.6). | derived (spring units inferred) | 3 |
 | `skimStart` (km/h) | Tyre width | Slot value | slot | 3 |
 | Tyre lip, sidewall and tread width (`flex.js`, `torn-tread.js`, `rolling.js`) | Tyre sizes | Sidewall `W × A / 100 000`, width `W / 1000` | derived | 4 |
 | Tyre compound | `List_TireCompound` | Stored | unused | – |
@@ -478,8 +479,9 @@ Values tied to the body's shape stay with the Verona body until Phase 4, so the 
 | Drag | `BodyAeroLongitudinalDrag`, `GameDragScale` | Stored. Strada derives drag from power and top speed. | unused | – |
 | `setup.aero` (g per (m/s)²) | `BodyAeroForwardDownforceFront` + `…Rear`, mass | `AERO_SCALE × (DF_F + DF_R) / mass` | scaled | 3 |
 | Corsa active wing (`aero.js` motion, `thermals.js` `wingDragN`) | None. The 911 has a fixed wing. | Off for the 911 spec. The fixed wing is part of `aero`. | derived | 3 |
-| `setup.spring` (visible body motion only) | `List_SpringDamperPhysics.DefSpringRate`, front and rear; mass | `SPRING_SCALE × √(((k_F + k_R) / 2) / mass)` | scaled | 3 |
-| Damping, anti-roll bars | `DefDampenBumpRate`, `DefDampenReboundRate`, `DefSwaybarStiffness` | Stored (§8, item 6) | unused | – |
+| `setup.spring` (body and camera motion frequency scale) | `List_SpringDamperPhysics.DefSpringRate`, front and rear (N/mm → N/m); mass | `√(2 (k_F + k_R) / (248 × mass))`. 248 s⁻² is Strada's heave stiffness per kg at `spring` = 1, so this gives the car's real heave frequency. | derived (units inferred) | 3 |
+| Body damping (new multiplier on Strada's body damping) | `DefDampenBumpRate`, `DefDampenReboundRate` (N·s/mm → N·s/m), front and rear | Mean damping ratio `ζ = c / (2 √(k × m_corner))` over bump and rebound, front and rear, times `DAMPING_SCALE` | scaled | 3 |
+| Anti-roll bars | `List_AntiSwayPhysics.DefSwaybarStiffness` | Used for the handling balance above | derived (units assumed) | 3 |
 | `setup.brakes` (static front bias) | No balance field | Slot value | slot | 3 |
 | Disc heat capacity (`thermals.js` `brakeSets`) | `FrontBrakeSizeMM`, `RearBrakeSizeMM` | `C = C_slot × (D / D_slot)²`, with `D_slot = 2 × 0.782 × rim radius` from `coachwork.py` `rotor()`. Assumes equal disc thickness. | estimated | 3 |
 | Pad fade and cooling | None | Slot value | slot | 3 |
@@ -545,19 +547,43 @@ Four named constants in the converter turn Forza units into Strada's:
 | `INERTIA_K` = 0.757 | Fitted to the Verona cars (§6.3) |
 | `GRIP_SCALE` | Makes the mean `grip` of the three Forza cars equal the mean of the three Verona cars today, 1.073 |
 | `AERO_SCALE` | The same rule for `aero`, mean 1.427e-4 |
-| `SPRING_SCALE` | The same rule for `spring`, mean 0.996 |
+| `DAMPING_SCALE` | Makes the mean body damping multiplier of the three Forza cars 1, so the camera keeps Strada's motion on average |
 
-Taken together, the three cars stay as grippy and as stiff as Strada's cars are today, which keeps the Strada feel. The differences between the cars come from Forza. The converter computes the factors on each run from the three slot cars and prints them. Changing one car therefore changes the factors for all three; a fixed value can be set in the converter instead. Bench tuning changes only these factors or single spec values.
+Spring rates need no factor: with the inferred units they give real frequencies, and Strada's body model is already in real units (per kg, s⁻²).
+
+Taken together, the three cars stay as grippy as Strada's cars are today, which keeps the Strada feel. The differences between the cars come from Forza. The converter computes the factors on each run from the three slot cars and prints them. Changing one car therefore changes the factors for all three; a fixed value can be set in the converter instead. Bench tuning changes only these factors or single spec values.
+
+### 6.6 Front/rear suspension balance
+
+Strada's tyre force is proportional to tyre load, so moving load from one wheel to the other on the same axle hardly changes that axle's grip. Two terms carry the effect of cornering load transfer:
+
+1. **Wheel loads** (`ride.js`): `left = 0.5 + a_y × h / (track × g)`, with the same fraction on both axles.
+2. **Grip loss** (`chassis.js`): `capacity × (1 − 0.035 × |a_y| / g)`, the same on both axles. This acts as Strada's tyre load sensitivity.
+
+Both assume that each axle carries a share of the roll moment equal to its share of the weight. That is a neutral balance, so it suits the Verona cars, which have no spring or bar data. For the Forza cars, each axle uses its real share instead:
+
+- **Wheel loads:** `left_i = 0.5 + a_y × h × q_i / (t_i × g)`, where `q_i = φ_i / w_i`. Here `φ_i` is the axle's share of the roll stiffness (§6.3), `w_i` its share of the weight and `t_i` its own track.
+- **Grip loss:** `0.035 × |a_y| / g × q_i²`. The square follows from tyre load sensitivity: the grip an axle loses grows with the square of its load transfer.
+
+With `q_i = 1` and one track, both formulas reduce exactly to today's, so the Verona cars do not change. An axle with more roll stiffness than weight (`q > 1`) loses grip first. More front roll stiffness gives understeer, more rear gives oversteer, as on the real cars. Phase 3's bench reports the balance of each car (steering angle against lateral acceleration on the 100 m circle). If the effect turns out too small to feel, a `BALANCE_GAIN` multiplier on `q − 1` is the one knob.
 
 ## 7. Plan for Phases 2–5
 
 ### Phase 2: data-driven definitions, Verona cars only, same behaviour
 
 1. **Record a golden trace first**, from the unchanged code. For each car, run scripted inputs through the headless `Drive` class: launch, braking, slalom, Tour and Sport assists, dry and wet. Save `d, l, vel, sideVel, yaw, rot, rpm, gear` every 0.25 s to `tests/fixtures/verona-golden.json`. The new test requires a match within 1e-9.
-2. **Add `src/cars/schema.js`**, with JSDoc types and `validateCar()`. It covers the sections in the brief, in SI units: `id`, `displayName`, `year`, `make`, `source`, `model`, `dimensions`, `mass`, `engine`, `drivetrain`, `tyres`, `suspension`, `brakes`, `aero`, `steering`, `audio`, `cockpit`, `estimated`, `reference`. It adds two blocks:
-   - `sim`: Strada's own parameters (§3.2), which the game reads. For the Verona cars it holds exactly today's numbers.
-   - `style`: the slot (0–2). It chooses the shell rules, cockpit, sound character, lamp covers and liveries.
-3. **Add the three Verona definitions** as plain JS modules: `src/cars/verona-corsa-6s.js`, `verona-falco-r.js` and `verona-strale-82.js`. Plain JS needs no JSON import attributes, so Vite and Node read them the same way. Their SI sections hold the §3.3 values, listed in `estimated`.
+2. **Add `src/cars/schema.js`**, with JSDoc types and `validateCar()`. It covers the sections in the brief, in SI units: `id`, `displayName`, `year`, `make`, `source`, `model`, `dimensions`, `mass`, `engine`, `drivetrain`, `tyres`, `suspension`, `brakes`, `aero`, `steering`, `audio`, `cockpit`, `estimated`, `reference`. The sections follow the real car, as the database describes it, so a Forza car fits without Strada-only units:
+   - **Engine:** a torque curve in N·m, or Strada's analytic engine (rated power in W and a torque scale) for the Verona cars.
+   - **Drivetrain:** gear ratios plus final drive, not km/h at redline.
+   - **Mass:** yaw inertia in kg·m².
+   - **Suspension:** spring and damper rates in N/m and N·s/m.
+   - **Aero:** downforce area ClA in m².
+   - **Top speed:** in m/s.
+
+   `style` holds the slot (0–2). It chooses the shell rules, cockpit, sound character, lamp covers and liveries.
+
+   `src/cars/derive.js` turns a definition into the values the game uses today (§3.2), such as gear speeds and per-kg inertia. It rounds each derived number to 12 significant figures. The Verona definitions hold today's values converted to SI, so they derive back to exactly today's numbers, and the game code keeps its formulas.
+3. **Add the three Verona definitions** as plain JS modules: `src/cars/verona-corsa-6s.js`, `verona-falco-r.js` and `verona-strale-82.js`. Plain JS needs no JSON import attributes, so Vite and Node read them the same way. Their values are today's numbers converted to SI. Where a Verona car has no real-world source, the value is derived from §3.3, or back-computed so it derives exactly to today's number, and listed in `estimated`. This applies to the spring and anti-roll bar rates, which give a neutral balance (§6.6).
 4. **Add `src/cars/index.js`**, which builds the roster. It keeps `lineup` and `setup` as derived exports, so existing imports and tests keep working. Each per-car table in §2 then becomes a lookup into the definition. This is done in small commits: simulation, garage, audio, damage, AI.
 5. **Keep the numeric slot ids 0–2.** Saves, ghosts, private drive and the traffic variants 3–5 depend on them.
 
@@ -582,8 +608,8 @@ Risks:
    - holds a hand-written table: slot, MediaName, display name, crank type, and real-world reference figures with their sources.
    - applies §6 and writes `local-assets/cars/<MediaName>/spec.json` and `local-assets/cars/index.json` (slot → id).
    - prints the derived values, the global factors and every `estimated` field.
-2. **`chassis.js` gets torque curve mode** (§6.4), used only when `sim.curve` exists.
-3. **Dev loading.** In `npm run dev`, a guarded branch (`import.meta.env.DEV`) fetches `/local-assets/cars/index.json`. If it exists, each slot's `sim` and display data come from its spec; otherwise the Verona definitions stay. A `?verona` URL switch turns it off, so the same slot can be driven both ways for comparison. The loader is a separate module imported only inside that branch, so the build drops it. The licence guard already fails if `local-assets` appears in `dist/`. No `vite.config.js` is needed.
+2. **`chassis.js` and `ride.js`** get torque curve mode (§6.4), the per-axle balance (§6.6) and the body damping multiplier. Each is used only when a definition supplies it, so the Verona cars keep identical results.
+3. **Dev loading.** In `npm run dev`, a guarded branch (`import.meta.env.DEV`) fetches `/local-assets/cars/index.json`. If it exists, each slot's definition comes from its spec; otherwise the Verona definitions stay. A `?verona` URL switch turns it off, so the same slot can be driven both ways for comparison. The loader is a separate module imported only inside that branch, so the build drops it. The licence guard already fails if `local-assets` appears in `dist/`. No `vite.config.js` is needed.
 4. **`tools/car-bench.mjs`** runs headless with the same `Drive` class. A Node module hook substitutes a flat straight or a constant 100 m radius road for `route.js`, so no game code changes. It measures 0–100 km/h, 0–200 km/h, top speed, 100–0 km/h braking distance and steady cornering on a 100 m radius. It prints each result beside `reference` and the database figures, with the percentage difference. It also runs the Verona definitions, as a baseline.
 5. **Tune** through spec values or the §6.5 factors until each result is within about 10 % of its reference. Keyboard and gamepad response and the assists stay as they are.
 6. **Reference figures:**
@@ -649,17 +675,15 @@ Each item includes the smallest change I propose.
 3. **Wheel positions from `Locators.xml`** (brief, Phase 3). The locators give good axle Z values, but their X lies outside the tyres and is not symmetric on every car. Track widths come from `Data_CarBody` instead.
 4. **Torque curve as `[rpm, N·m]` pairs.** Strada has no curve today. The smallest change is the torque curve mode in §6.4, used only by cars that have a curve.
 5. **Top speed is an input in Strada.** It becomes the real-world figure, and drag is derived from it, as now. So the bench top speed matches by construction, and the bench still shows whether the gearing and power can reach it. Deriving top speed from a drag area instead would change the Verona cars. It would also need Cd·A data, and the database's aero fields are in units I can't confirm.
-6. **Springs, dampers and anti-roll bars "keeping each car's front/rear balance".** In Strada these only move the visible body. Handling uses one cornering stiffness with a fixed rear factor of 1.082.
-   - Proposal: the average spring rate sets `spring` (§6.3), and the rest is stored.
-   - Optional: make the rear factor a per-car value, derived from the front/rear roll-stiffness share. The default 1.082 keeps the Verona cars identical. Your decision.
-7. **An SI-only schema with "exactly the same values" for the Verona cars.** Several Strada parameters (`corner`, `delivery`, `boost`, `spring`) have no SI meaning. The two-layer spec (SI sections plus `sim`) solves this.
+6. **Springs, dampers and anti-roll bars "keeping each car's front/rear balance".** In Strada these only move the visible body. Handling assumes a neutral front/rear load transfer. **Decided:** each Forza car gets its own balance from its springs, bars and tracks (§6.6). Its springs set the body frequency and its dampers the body damping.
+7. **An SI-only schema with "exactly the same values" for the Verona cars.** **Decided:** the definition format follows the real car in SI units (Phase 2, step 2). The Verona cars are converted into it and derive back to today's numbers. The few Strada terms without a real-car source keep their meaning with SI units: `corner` becomes a cornering stiffness slope in 1/rad, `delivery` a response time in s, `boost` a torque scale.
 8. **Named damage panels.** Strada has none; damage keys on finish slots and coordinates (§4). A material map replaces the list of panels.
 9. **Forza textures.** The car shader has no texture input, so the bodies take Strada's paint and finishes. That keeps the art style and paint selection, but badges and grilles lose their printed detail. A texture path could be added later, but it is shader work.
 10. **Keeping a slot's sound with a different engine.** The 458's V8 takes the Falco's V10 slot, and the 288 GTO's V8 takes the Strale's V6 slot.
     - Each slot keeps its exhaust and intake sound, engine mounts and cabin sound.
     - `spacing` must change to eight cylinders. The inline per-id constants in `sonic-power.js` stay with the slot.
     - The crank type is not in the database, so both Ferraris are assumed to be flat-plane.
-11. **Ghosts and private drives.** The slots keep their ids, so these keep working. But a dev player driving a Forza spec could meet a production player, and ghost times would mix two kinds of physics. Proposal: while local specs are loaded, ghosts and times are saved under a separate key, and private drive warns or uses the Verona specs.
+11. **Ghosts and private drives.** The slots keep their ids, so these keep working. But a dev player driving a Forza spec could meet a production player, and ghost times would mix two kinds of physics. **Decided:** the Forza cars replace the slots everywhere. Ghosts are saved and raced as the Forza cars, and private drives use the Forza specs. A production build still has the Verona cars, so a production player in the same private drive drives a Verona car. Each player simulates their own car, so this works, but it is not a like-for-like race.
 12. **The Corsa's active rear wing and AWD** do not apply to the 911. Its spec turns the wing physics off and sets RWD. The Verona body still shows the wing until Phase 4.
 13. **"Mirror the single wheel to all four corners"** (brief, Phase 4). Two of the cars have rear tyres much wider than the front. Proposal: a per-axle width scale in `motor.js`. The one car with a rear wheel model uses that model.
 14. **"`__SLOD` versions for lower presets."** They exist only for a few hidden parts, so the low-detail body has to be a decimated copy.
