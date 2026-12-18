@@ -111,8 +111,14 @@ function powertrain(s,cfg,dt){
   const scrub=s.scrape*(.34+.076*speed+(.00083+.00126*s.grinding)*speed*speed)
   const bent=s.bodyWear*(.271+.000546*speed*speed)
   const resist=drag+rolling+scrub+bent+(1-throttle)*(.373+.692*load)+hand*.29
-  const force=s.wrecked?0:demand*(1-.839*brake)*(1-.454*s.engineDamage)
+  const pushed=s.wrecked?0:demand*(1-.839*brake)*(1-.454*s.engineDamage)
   const overrun=paddle?(1-throttle)*.511*load*load+smooth(1,1.049,coupled/rev)*1.71:0
+  // A car with rotating inertia (src/cars) spins up its engine, gearbox and
+  // wheels with the body: k m a = F − R, with k the gear's spinMass factor.
+  // The force the body gets is then (F + (k − 1) R) / k: less while the car
+  // accelerates, unchanged at top speed. Grip still caps it at the tyres.
+  const spin=cfg.spinMass&&!back?cfg.spinMass[max(0,s.gear-1)]:1
+  const force=spin===1?pushed:(pushed+(spin-1)*(resist+overrun))/spin
   return [force,brake,resist+overrun]
 }
 

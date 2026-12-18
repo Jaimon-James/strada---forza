@@ -73,6 +73,14 @@ function extras(car){
     extra.balance=balanceFor(share/weight,(1-share)/(1-weight),track.front,track.rear)
   }
   if(car.suspension.bodyDamping!==1)extra.damping=car.suspension.bodyDamping
+  // Effective mass of the spinning parts, per gear, as a factor on the car's
+  // mass: 1 + (I_crank × (ratio / r)² + 4 × I_wheel / r²) / m.
+  const crank=car.drivetrain.rotatingInertia??0,wheel=car.tyres.wheelInertia??0
+  if(crank||wheel){
+    const r=car.tyres.rear.radius,m=car.mass.kg
+    extra.spinMass=car.drivetrain.gearRatios.map(ratio=>
+      round(1+(crank*(ratio*car.drivetrain.finalDrive/r)**2+4*wheel/r**2)/m))
+  }
   return extra
 }
 

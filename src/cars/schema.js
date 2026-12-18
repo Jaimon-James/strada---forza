@@ -73,6 +73,8 @@
  * @property {number} finalDrive
  * @property {number} frontTorqueShare  0 for RWD, 1 for FWD.
  * @property {number} upshiftTime       s.
+ * @property {number} [rotatingInertia] kg·m². Engine and gearbox, at the crank. With tyres.wheelInertia,
+ *   it adds the effective mass of the spinning parts to acceleration in each gear.
  */
 
 /**
@@ -82,6 +84,7 @@
  * @property {number} grip                Friction multiplier.
  * @property {number} corneringStiffness  Slope of the lateral force curve, 1/rad. The rear axle uses × 1.082.
  * @property {number} aquaplaningSpeed    m/s at which a deep film starts to lift an unloaded tread.
+ * @property {number} [wheelInertia]      kg·m² per wheel: wheel, tyre and brake disc.
  */
 
 /**
@@ -182,6 +185,8 @@ export function validateCar(car){
   number('drivetrain.finalDrive',positive,'positive')
   number('drivetrain.frontTorqueShare',x=>finite(x)&&x>=0&&x<=1,'a fraction')
   number('drivetrain.upshiftTime',positive,'positive')
+  for(const path of ['drivetrain.rotatingInertia','tyres.wheelInertia'])
+    if(at(path)!==undefined)number(path,x=>finite(x)&&x>=0,'zero or more (kg·m²)')
 
   for(const path of ['tyres.front.radius','tyres.rear.radius','tyres.grip','tyres.corneringStiffness','tyres.aquaplaningSpeed'])number(path,positive,'positive')
   for(const path of ['suspension.springRate.front','suspension.springRate.rear'])number(path,positive,'positive')

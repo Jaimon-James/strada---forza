@@ -31,8 +31,14 @@ const VERONA=[corsa,falco,strale]
 // Published figures for each slot's car. Braking and lateral grip have no
 // published road test for these exact cars except where listed; the
 // converter then uses the game's own figure and marks it.
+//
+// tuning: values set by hand with tools/car-bench.mjs, so that 0-100 and
+// 0-200 km/h come within about 10 % of the published times while the grip
+// stays at Strada's level (docs/CAR_SYSTEM_NOTES.md §8, item 20).
+// responseTime is Strada's throttle and boost build-up, which each slot
+// otherwise takes from its Verona car; a turbo builds boost more slowly.
 export const CARS=[
-  {slot:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',
+  {slot:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{responseTime:.5},
     reference:{zeroTo100:3.5,zeroTo200:9.8,topSpeed:330/3.6,sources:{
       zeroTo100:'Porsche press release, May 2010: https://newswire.ca/news-releases/911-gt2-rs-the-most-powerful-street-legal-porsche-of-all-time-539810871.html',
       zeroTo200:'Porsche press release, May 2010 (as above)',
@@ -43,10 +49,12 @@ export const CARS=[
       zeroTo200:'Ferrari: https://458speciale.ferrari.com',
       topSpeed:'Ferrari: over 325 km/h',
       braking100:'Auto Bild test, via https://fastestlaps.com/tests/msl2m4m1lblc'}}},
-  {slot:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',
+  {slot:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{responseTime:1},
     reference:{zeroTo100:4.9,zeroTo200:15,topSpeed:305/3.6,sources:{
       zeroTo100:'Secondary sources, no Ferrari sheet found: https://www.auto-data.net/en/ferrari-288-gto-2.9-v8-400hp-43702',
-      zeroTo200:'Secondary source: https://www.italpassion.fr/en/cars/ferrari-288-gto/',
+      zeroTo200:'Secondary source: https://www.italpassion.fr/en/cars/ferrari-288-gto/. FastestLaps lists 13.0 s '+
+        '(https://fastestlaps.com/models/ferrari-288-gto); a 1985 Auto Motor und Sport test reports 0-100 mph in 10.2 s '+
+        '(https://www.autozine.org/Archive/Ferrari/classic/288GTO.html), which fits about 15 s',
       topSpeed:'Secondary sources agree on about 305 km/h: https://en.wikipedia.org/wiki/Ferrari_288_GTO'}}},
 ]
 
@@ -58,6 +66,9 @@ export const INERTIA_K=.757
 // the disc at 0.782 of it.
 export const VERONA_RIM_RADIUS=[.262,.273,.221]
 const DISC_SHARE=.782
+// Wheel, tyre and disc inertia as an equivalent mass at the tyre radius:
+// about 1.4 kg·m² per wheel at a 0.34 m radius, typical of performance wheels.
+export const WHEEL_INERTIA_MASS=12
 const MPH=1.609344
 
 // ---------------------------------------------------------------- ZIP files
@@ -194,7 +205,7 @@ function teethFor(teeth,n){
 // hand: one entry of CARS. factors: from globalFactors.
 export function convertCar(raw,hand,factors){
   const slotCar=VERONA[hand.slot]
-  const {car,body,weight,cam,curve,boost,trans,diff,brakes,springF,springR,arbF,arbR}=raw
+  const {car,body,weight,engine,cam,curve,boost,trans,diff,brakes,springF,springR,arbF,arbR}=raw
   const mass=weight.Mass,frontShare=weight.CMBackFront
   const values=[]
   for(let i=0;i<curve.NumTorqueValues;i++)values.push(curve['v'+i])
@@ -248,7 +259,7 @@ export function convertCar(raw,hand,factors){
     },
     mass:{kg:mass,frontShare,cgHeight:weight.CMHeight,yawInertia:round(INERTIA_K*(body.Length**2+body.Width**2)/12*mass)},
     engine:{
-      type:'curve',power,redline,torqueScale:1,responseTime:slotCar.engine.responseTime,
+      type:'curve',power,redline,torqueScale:1,responseTime:hand.tuning?.responseTime??slotCar.engine.responseTime,
       torqueCurve:torqueCurveFrom({values,torqueScale:curve.TorqueScale,boost:boost?.MaxScale??1,
         maxRPM:cam.TorqueCurveMaxRPM,entries:cam.NumRPMEntriesArray,redline,peakPower:power}),
       peakTorque:car.SimPeakTorque*100,peakTorqueRpm:round(car.SimPeakTorqueAngVel*30/PI),peakPowerRpm:round(car.SimPeakAngVel*30/PI),
@@ -256,8 +267,10 @@ export function convertCar(raw,hand,factors){
       aspiration:raw.aspiration.Aspiration.toLowerCase().replace(' ','-'),
       position:raw.placement.EnginePlacement.toLowerCase(),crank:hand.crank
     },
-    drivetrain:{gearRatios,finalDrive,frontTorqueShare,upshiftTime:trans.GearShiftTime},
+    drivetrain:{gearRatios,finalDrive,frontTorqueShare,upshiftTime:trans.GearShiftTime,
+      rotatingInertia:round(engine.MomentInertia+trans.MomentInertia)},
     tyres:{front,rear,grip:round(factors.GRIP_SCALE*car.SimLatGees60MPH),
+      wheelInertia:round(WHEEL_INERTIA_MASS*(front.radius**2+rear.radius**2)/2),
       corneringStiffness:slotCar.tyres.corneringStiffness,aquaplaningSpeed:slotCar.tyres.aquaplaningSpeed},
     suspension:{
       springRate:{front:springF.DefSpringRate*1000,rear:springR.DefSpringRate*1000},
@@ -284,14 +297,16 @@ export function convertCar(raw,hand,factors){
     locators,
     factors,
     estimated:[
-      'mass.yawInertia (INERTIA_K)','mass.cgHeight (assumed from the ground)','dimensions.track (outer track minus tyre width)',
+      'mass.yawInertia (INERTIA_K)','drivetrain.rotatingInertia (engine and gearbox, kg·m² assumed)',
+      'tyres.wheelInertia (WHEEL_INERTIA_MASS)','mass.cgHeight (assumed from the ground)','dimensions.track (outer track minus tyre width)',
       'engine.torqueCurve (boost spread evenly over the rpm range)','tyres.grip (GRIP_SCALE)','aero.liftArea (AERO_SCALE)',
       'suspension.springRate (N/mm inferred)','suspension.antiRollBar (unit assumed as springs)','suspension.damperRate (N·s/mm inferred)',
       'suspension.bodyDamping (DAMPING_SCALE)','brakes.heatCapacity (slot disc scaled by area)','audio.spacing (crank type by hand)',
-      'audio.gain, audio.mountArm, audio.runner (slot values repeated)','audio.teeth (slot values, cut or extended)'
+      'audio.gain, audio.mountArm, audio.runner (slot values repeated)','audio.teeth (slot values, cut or extended)',
+      ...Object.keys(hand.tuning??{}).map(key=>`engine.${key} (tuned with the bench)`)
     ],
     fromSlot:[
-      'model','dimensions.nose','dimensions.tail','dimensions.width','engine.responseTime','tyres.corneringStiffness',
+      'model','dimensions.nose','dimensions.tail','dimensions.width',...(hand.tuning?.responseTime?[]:['engine.responseTime']),'tyres.corneringStiffness',
       'tyres.aquaplaningSpeed','brakes.frontBias','brakes.cooling','brakes.fade','steering.maxAngle','audio.lag',
       ...(natural?[]:['audio.turbo']),'paint','raceNumber','cockpit'
     ],

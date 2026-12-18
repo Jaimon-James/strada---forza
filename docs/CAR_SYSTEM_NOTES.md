@@ -462,7 +462,8 @@ Values tied to the body's shape stay with the Verona body until Phase 4, so the 
 | `lineup.power` (hp; garage and drag) | `Data_Car.SimPeakPower` | `SimPeakPower × 100 / 745.7` | exact | 3 |
 | Peak torque (garage) | `SimPeakTorque`, `SimPeakTorqueAngVel` | `× 100` N·m at `ω × 30 / π` rpm | exact | 3 |
 | `setup.boost` | None | 1, because the curve already includes the boost | derived | 3 |
-| `setup.delivery` (s; throttle and boost build-up) | Aspiration | Slot value | slot | 3 |
+| `setup.delivery` (s; throttle and boost build-up) | Aspiration | Slot value, or a hand value in the converter's car table, tuned with the bench (§8, item 20) | slot or hand | 3 |
+| Rotating inertia (new; `setup.spinMass`, one factor per gear) | `Data_Engine.MomentInertia` + transmission `MomentInertia` (kg·m² assumed); wheel inertia `12 kg × r²` per wheel | `k = 1 + (I_crank × (ratio × final drive / r)² + 4 I_wheel / r²) / mass`. `chassis.js` passes `(F + (k − 1) R) / k` of the drive force `F` to the body, with `R` the resistance: acceleration falls, top speed does not change. Grip still caps the force at the tyres. | derived (wheel estimated) | 3 |
 | `setup.redline` (rpm; also the limiter) | Camshaft `RedlineRPM` | As is | exact | 3 |
 | Idle (917 rpm, shared) | Camshaft `StallRPM` is the stall speed, not idle | Shared value kept | – | – |
 | `setup.gears` (km/h at redline) | `GearRatio1` … `GearRatio8`, `FinalDriveRatio`, `NumGears`, rear radius | `v_i = 3.6 × (redline × π / 30) × r / (g_i × FinalDriveRatio)` | derived | 3 |
@@ -665,7 +666,7 @@ Risks:
 - **The 911 replaces the AWD Corsa.** Launches will feel different, which is intended.
 - **Mixed physics in shared play.** Ghosts and private drives use the Forza cars in dev (§8, item 11, decided).
 
-**Phase 3 status.**
+**Phase 3 status (done).**
 
 Built and tested:
 - `tools/forza-to-strada.mjs`, with `tests/forza-to-strada.test.js`, which uses made-up inputs only.
@@ -674,16 +675,21 @@ Built and tested:
 - `applyCar()` and the dev loader. In a browser, the dev server loads the three specs, `?verona` keeps the original cars, and the build contains neither.
 - The `aero.activeWing` flag.
 
-Bench results for the converted cars, on Verona bodies, with the Tour assist and the grip mean kept at the Verona level (§6.5):
+Bench results for the converted cars, on Verona bodies, with the Tour assist and the grip mean kept at the Verona level (§6.5). This follows your decision in §8, item 20.
 
 | Figure | Against the published figures |
 | --- | --- |
 | Top speed | 3–4 % under, for all three |
-| 0–100 km/h and 0–200 km/h | 9–30 % quicker. Launches are traction-limited at a steady 1.17 g. |
-| 100–0 km/h | 17 % shorter than the one published test (458) |
-| Cornering | Far above road-car levels, as for the Verona cars |
+| 0–100 km/h | 911 −9 %, 458 −1 %, 288 GTO −12 % |
+| 0–200 km/h | 911 −7 %, 458 −2 %, 288 GTO −22 % (against 15 s; −10 % against the 13.0 s FastestLaps figure) |
+| 100–0 km/h | 17 % shorter than the one published test (458). Not tuned, by decision. |
+| Cornering | Far above road-car levels, as for the Verona cars. Not tuned, by decision. |
 
-Tuning waits for one decision (§8, item 20).
+Acceleration came from two changes:
+- **Rotating inertia from the database.** It alone brought the 458 within 2 %.
+- **A hand response time** (throttle and boost build-up) for the two turbo cars: 0.5 s for the 911 and 1.0 s for the 1984 288 GTO.
+
+The GTO would need about 1.2 s to reach −9 % on 0–100 km/h, and that much lag makes every throttle press feel slow. Its 0–200 km/h reference is uncertain (item 21).
 
 ### Phase 4: Forza bodies, dev only
 
@@ -751,10 +757,7 @@ Each item includes the smallest change I propose.
     - **With the grip mean kept at the Verona level** (§6.5, today), the cars feel like Strada cars. But launches are 9–30 % quicker than the published figures, braking is 17–36 % shorter and cornering grip is far higher.
     - **With one global grip factor of about 0.7,** the 911 lands within about 10 % on everything except braking (13 % short). But the 458's 0–100 km/h becomes 34 % slow, because its traction control holds it at 0.7 g. The 288 GTO's 0–200 km/h stays 18 % quick.
 
-    No single grip factor meets both aims. Options:
-    - (a) Keep Strada's grip and tune only acceleration.
-    - (b) Real grip, plus per-car launch values.
-    - (c) A factor in between.
-21. **The 288 GTO's 0–200 km/h reference** (15 s) comes from a secondary source. Strada has no turbo lag after a shift, and no period tyres or gearbox, so with its power and weight it reaches 200 km/h much sooner.
+    No single grip factor meets both aims. **Decided (option a):** keep Strada's grip and tune only acceleration. Braking and cornering stay at Strada's level, and the differences between the three cars come from Forza.
+21. **The 288 GTO's 0–200 km/h reference** (15 s) comes from a secondary source. FastestLaps lists 13.0 s. A 1985 Auto Motor und Sport test, reported second-hand, measured 0–100 mph in 10.2 s, which fits about 15 s. Strada has no turbo lag after a shift, and no period tyres or gearbox, so with its power and weight it reaches 200 km/h sooner.
 22. **Braking and cornering references.** For the 911 and the 288 GTO I found no published 100–0 km/h test of the exact car, and for none of the three a skidpad figure. The game's figures stand in for these (60–0 mph scaled to 100 km/h, and lateral g at 60 mph) and are marked "game" in the bench.
 23. **Photo-mode captions** in `plates.js` still name the Verona cars. They caption photos of the Verona bodies, so they change with the bodies in Phase 4.

@@ -95,6 +95,36 @@ test('The bench road can be put back to the real route',()=>{
   for(let i=0;i<before.length;i++)assert.ok(abs(after[i]-before[i])<1e-9,`sample ${i}: ${before[i]} became ${after[i]}`)
 })
 
+test('Rotating inertia slows acceleration but not top speed',()=>{
+  // Car 0 on the flat straight, with and without spinning parts that add
+  // 30 % effective mass in every gear.
+  const run=spinMass=>{
+    const saved={...setup[0]}
+    if(spinMass)setup[0].spinMass=spinMass
+    try{
+      benchRoad(0)
+      const s=new Drive(()=>{})
+      s.trafficEnabled=false
+      s.select(0)
+      s.reset(0,'drive')
+      const speeds=[]
+      for(let i=0;i<Math.round(90/TICK);i++){
+        s.tick({throttle:1,turn:-.35*(s.l-1.38)-2.2*s.yaw})
+        if(i===Math.round(6/TICK))speeds.push(s.vel)
+      }
+      speeds.push(s.vel)
+      return speeds
+    }finally{
+      delete setup[0].spinMass
+      Object.assign(setup[0],saved)
+      benchRoad(null)
+    }
+  }
+  const [early,top]=run(null),[heavyEarly,heavyTop]=run(setup[0].gears.map(()=>1.3))
+  assert.ok(heavyEarly<early*.95,`speed after 6 s: ${heavyEarly} with inertia, ${early} without`)
+  assert.ok(abs(heavyTop-top)<.3,`speed after 90 s: ${heavyTop} with inertia, ${top} without`)
+})
+
 test('Body damping scales the damping of pitch, roll and heave',()=>{
   const bump=(damping)=>{
     const trace=[]

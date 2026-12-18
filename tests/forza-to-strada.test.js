@@ -91,8 +91,8 @@ function madeUpRaw({mass=1400,lat=1,downforce=[.4,.6],spring=[60,70],damper=[5,6
       WeightDistribution:.45,'Time:0-60-sec':4,'Time:0-100-sec':9,'TopSpeed-mph':180},
     body:{Wheelbase:2.5,Length:4.4,Width:1.9,Height:1.2,ModelFrontTrackOuter:1.85,ModelRearTrackOuter:1.9},
     weight:{Mass:mass,CMBackFront:.45,CMHeight:.45},
-    cam:{RedlineRPM:7800,TorqueCurveMaxRPM:8000,NumRPMEntriesArray:41},curve,boost:null,
-    trans:{NumGears:7,GearRatio0:3,GearRatio1:3.2,GearRatio2:2.2,GearRatio3:1.7,GearRatio4:1.35,GearRatio5:1.1,GearRatio6:.9,FinalDriveRatio:3.9,GearShiftTime:.12},
+    engine:{MomentInertia:.2},cam:{RedlineRPM:7800,TorqueCurveMaxRPM:8000,NumRPMEntriesArray:41},curve,boost:null,
+    trans:{NumGears:7,GearRatio0:3,GearRatio1:3.2,GearRatio2:2.2,GearRatio3:1.7,GearRatio4:1.35,GearRatio5:1.1,GearRatio6:.9,FinalDriveRatio:3.9,GearShiftTime:.12,MomentInertia:.01},
     diff:{RearToqueSplit:.5},brakes:{FrontBrakeSizeMM:380,RearBrakeSizeMM:350},
     springF:{DefSpringRate:spring[0],DefDampenBumpRate:damper[0],DefDampenReboundRate:damper[0]*1.5},
     springR:{DefSpringRate:spring[1],DefDampenBumpRate:damper[1],DefDampenReboundRate:damper[1]*1.5},
@@ -113,6 +113,16 @@ test('The global factors keep the Verona means of grip, downforce and body dampi
   close(mean(i=>specs[i].tyres.grip),mean(i=>cars[i].tyres.grip),1e-9)
   close(mean(i=>derive(specs[i]).setup.aero),mean(i=>derive(cars[i]).setup.aero),1e-9)
   close(mean(i=>specs[i].suspension.bodyDamping),1,1e-9)
+})
+
+test('Hand tuning replaces the slot value and is listed as estimated',()=>{
+  const factors={INERTIA_K:.757,GRIP_SCALE:1.1,AERO_SCALE:2e-4,DAMPING_SCALE:1.5}
+  const hand={...CARS[2],tuning:{responseTime:.9}}
+  const car=convertCar(madeUpRaw({aspiration:'Twin Turbo'}),hand,factors)
+  assert.equal(car.engine.responseTime,.9)
+  assert.ok(car.estimated.includes('engine.responseTime (tuned with the bench)'))
+  assert.ok(!car.fromSlot.includes('engine.responseTime'))
+  assert.equal(car.audio.turbo,cars[2].audio.turbo)
 })
 
 test('A converted car is a valid definition with the slot body, sound character and measured balance',()=>{
@@ -138,12 +148,20 @@ test('A converted car is a valid definition with the slot body, sound character 
   assert.equal(car.audio.spacing.length,8)
   assert.equal(car.audio.teeth.length,6)
   assert.equal(car.aero.activeWing,false)
+  close(car.drivetrain.rotatingInertia,.21)
+  close(car.tyres.wheelInertia,12*(car.tyres.front.radius**2+car.tyres.rear.radius**2)/2)
+  // The 458 slot has no hand tuning, so its response time is the slot's.
+  assert.equal(car.engine.responseTime,slot.engine.responseTime)
   assert.deepEqual(car.locators.carLocator_wheelLF,{x:-.9,y:.3,z:-1.3})
   // Without a published road test, the game's figures stand in and say so.
   assert.match(car.reference.sources.lateralG,/game figure/)
   assert.equal(car.reference.lateralG,1)
   const d=derive(car)
   assert.ok(d.setup.curve&&d.setup.balance)
+  // Spinning parts add most effective mass in first gear.
+  const r=car.tyres.rear.radius
+  close(d.setup.spinMass[0],1+(.21*(3.2*3.9/r)**2+4*car.tyres.wheelInertia/r**2)/1400)
+  assert.ok(d.setup.spinMass.every((k,i)=>i===0||k<d.setup.spinMass[i-1]))
   assert.equal(d.setup.boost,1)
   // More front roll stiffness than front weight: the front axle loses grip first.
   assert.ok(d.setup.balance.front>1&&d.setup.balance.rear<1)
