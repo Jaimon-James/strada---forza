@@ -6,7 +6,7 @@ const {abs,exp,max}=Math
 // fraction, track-to-core conductance (W/K), duct factor, radiating area ×
 // emissivity (m²) and pad fade curve (°C, °C, maximum loss). These are
 // game tunings for the three sizes of drilled rotor in coachwork.py.
-import {brakeSets} from './cars/index.js'
+import {brakeSets,activeWings} from './cars/index.js'
 export {brakeSets}
 
 function ambient(s,height,shade){
@@ -101,14 +101,16 @@ export function stepBrakes(s,dt,front,rear,speedF,speedR,turn,steerCos,useF,useR
   ride.fadeBiasR=(rl.fade-rr.fade)/(2-rl.fade-rr.fade)
 }
 
-// The Corsa's hydraulic response matches aero.js. Stroke and brake are
-// commanded motion in [0,1]. Geometry damage can reduce wingTravel. The
-// fixed-wing cars carry their existing baked-in aerodynamic coefficients.
+// A car with an active wing (the Corsa) has a hydraulic response that
+// matches aero.js. Stroke and brake are commanded motion in [0,1].
+// Geometry damage can reduce wingTravel. The fixed-wing cars carry their
+// existing baked-in aerodynamic coefficients.
 export function resetWing(s){
   const ride=s.ride
   ride.wingTravel=1
-  ride.wingStroke=s.carId===0?smooth(16,40,s.vel):0
-  ride.wingAttack=s.carId===0?smooth(.55,.95,s.brake)*smooth(19,33,s.vel):0
+  const active=activeWings[s.carId]===true
+  ride.wingStroke=active?smooth(16,40,s.vel):0
+  ride.wingAttack=active?smooth(.55,.95,s.brake)*smooth(19,33,s.vel):0
   ride.wingBrake=ride.wingStroke*ride.wingAttack
   ride.wingDragN=ride.wingDownN=0
 }
@@ -116,7 +118,7 @@ export function resetWing(s){
 export function stepAero(s,dt){
   const ride=s.ride,height=altitude(s.d)
   ride.ambientC=ambient(s,height,s.lamps)
-  if(s.carId!==0)return
+  if(activeWings[s.carId]!==true)return
   const cruise=smooth(16,40,s.vel)
   const pressure=smooth(.55,.95,s.brake)*smooth(19,33,s.vel)
   const stroke=ride.wingStroke,attack=ride.wingAttack

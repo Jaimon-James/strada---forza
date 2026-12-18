@@ -38,7 +38,8 @@ export default {
     cooling:{skin:.148,link:237,duct:1,area:.082},
     fade:{soft:433,hot:698,loss:.49}
   },
-  aero:{liftArea:liftAreaFor(.000143,mass)},
+  // The Corsa's rear wing extends with speed and tilts under braking.
+  aero:{liftArea:liftAreaFor(.000143,mass),activeWing:true},
   steering:{maxAngle:.487},
   performance:{topSpeed:305/3.6},
   audio:{

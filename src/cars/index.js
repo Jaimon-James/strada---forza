@@ -19,6 +19,7 @@ export const brakeSets=derived.map(d=>d.brakeSet)
 export const raceNumbers=derived.map(d=>d.raceNumber)
 export const engineSounds=derived.map(d=>d.sound)
 export const soundCharacters=cars.map(car=>car.audio.character)
+export const activeWings=cars.map(car=>car.aero.activeWing===true)
 
 // Puts a car into its slot, replacing every derived table entry in place so
 // that modules holding these arrays see the change. Values computed from the
@@ -37,6 +38,7 @@ export function applyCar(car){
   raceNumbers[slot]=d.raceNumber
   engineSounds[slot]=d.sound
   soundCharacters[slot]=car.audio.character
+  activeWings[slot]=car.aero.activeWing===true
 }
 
 // Local development only: private cars converted from your own game files
