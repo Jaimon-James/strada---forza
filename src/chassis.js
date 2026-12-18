@@ -22,6 +22,9 @@ export const setup=[
     corner:10.1,aero:.000089,delivery:.235,spring:.873,brakes:.646,lock:.524,boost:.941}
 ]
 
+// Upshift time in seconds per car. Every car downshifts in 0.126 s.
+export const upshift=[.151,.092,.243]
+
 export function setRatio(s,snap){
   const cfg=setup[s.carId]
   const gears=cfg.gears
@@ -49,7 +52,7 @@ export function setRatio(s,snap){
   }
   if(next!==s.gear&&(snap||next===-1||s.gear===-1||s.shift<=0)){
     if(!snap&&speed>12&&next>0){
-      const length=next>s.gear?[.151,.092,.243][s.carId]:.126
+      const length=next>s.gear?upshift[s.carId]:.126
       s.shiftFrom=s.gear
       s.shift=s.shiftLength=length
       s.downshift=next<s.gear
