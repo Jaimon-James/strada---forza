@@ -20,8 +20,9 @@
  * @property {string} raceNumber       Number on the race livery.
  * @property {number} cockpit          Interior in cockpit.bin (0–2).
  * @property {CarModel} model
- * @property {{wheelbase:number,nose:number,tail:number,width:number}} dimensions
+ * @property {{wheelbase:number,nose:number,tail:number,width:number,track?:{front:number,rear:number}}} dimensions
  *   m. nose and tail are the body's front and rear extent from the origin.
+ *   track (tyre centre to tyre centre, per axle) enables the measured front/rear balance.
  * @property {{kg:number,frontShare:number,cgHeight:number,yawInertia:number}} mass
  *   frontShare is the static front weight fraction, yawInertia is in kg·m².
  * @property {CarEngine} engine
@@ -44,6 +45,8 @@
  * @property {number} hubOffset  Half track at the wheel hubs, m.
  * @property {number} frontAxle  Front axle Z in the car frame, m (negative).
  * @property {number} rearAxle   Rear axle Z in the car frame, m.
+ * @property {boolean} [standIn] The body is another car's, used as a placeholder;
+ *   its axles need not match this car's wheelbase.
  */
 
 /**
@@ -85,7 +88,7 @@
  * @property {{front:number,rear:number}} springRate    Wheel rate per wheel, N/m.
  * @property {{front:number,rear:number}} antiRollBar   Wheel rate per wheel, N/m.
  * @property {{front:{bump:number,rebound:number},rear:{bump:number,rebound:number}}} [damperRate]  N·s/m.
- * @property {number} bodyDamping  Multiplier on Strada's body damping; 1 keeps it.
+ * @property {number} bodyDamping  Multiplier on Strada's body damping; 1 keeps it, at most 1.4.
  */
 
 /**
@@ -152,7 +155,8 @@ export function validateCar(car){
   number('model.frontAxle',x=>finite(x)&&x<0,'negative (the front is −Z)')
   number('model.rearAxle',positive,'positive')
   for(const path of ['dimensions.wheelbase','dimensions.nose','dimensions.tail','dimensions.width'])number(path,positive,'positive')
-  need(Math.abs(car.model.rearAxle-car.model.frontAxle-car.dimensions.wheelbase)<.05,
+  if(car.dimensions.track!==undefined)for(const path of ['dimensions.track.front','dimensions.track.rear'])number(path,positive,'positive')
+  need(car.model.standIn===true||Math.abs(car.model.rearAxle-car.model.frontAxle-car.dimensions.wheelbase)<.05,
     'model axles must lie one wheelbase apart (within 5 cm)')
 
   number('mass.kg',x=>finite(x)&&x>300&&x<5000,'a car mass in kg')
@@ -181,7 +185,9 @@ export function validateCar(car){
   for(const path of ['tyres.front.radius','tyres.rear.radius','tyres.grip','tyres.corneringStiffness','tyres.aquaplaningSpeed'])number(path,positive,'positive')
   for(const path of ['suspension.springRate.front','suspension.springRate.rear'])number(path,positive,'positive')
   for(const path of ['suspension.antiRollBar.front','suspension.antiRollBar.rear'])number(path,x=>finite(x)&&x>=0,'zero or more')
-  number('suspension.bodyDamping',positive,'positive')
+  // Strada's body springs are damped at 0.60–0.71 of critical; above 1.4×
+  // the pitch spring would be overdamped, which its solver does not handle.
+  number('suspension.bodyDamping',x=>positive(x)&&x<=1.4,'between 0 and 1.4')
   number('brakes.frontBias',x=>finite(x)&&x>0&&x<1,'a fraction')
   for(const path of ['brakes.heatCapacity.front','brakes.heatCapacity.rear','brakes.cooling.skin','brakes.cooling.link',
     'brakes.cooling.duct','brakes.cooling.area','brakes.fade.soft','brakes.fade.hot','brakes.fade.loss'])number(path,positive,'positive')

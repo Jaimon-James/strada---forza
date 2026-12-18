@@ -112,6 +112,24 @@ function buildPath(){
   for(let i=0;i<size;i++){X[i]-=ox;Z[i]-=oz}
 }
 buildPath()
+// For headless tools only (tools/car-bench.mjs): replace the arc-length
+// table with a flat road of constant curvature, 0 for a straight or 1/R
+// for a circle of radius R. benchRoad(null) puts the real route back.
+// The game never calls this.
+export function benchRoad(curvature=0){
+  if(curvature==null){
+    buildPath()
+    K[0]=K[size-1]=0 // buildPath leaves both end samples as first built
+    return
+  }
+  // Positions integrate the heading as buildPath does: dX=sin A, dZ=-cos A.
+  for(let i=0;i<size;i++){
+    const d=i-pad
+    A[i]=d*curvature;K[i]=curvature;S[i]=0;Y[i]=0;B[i]=0
+    X[i]=curvature?(1-Math.cos(d*curvature))/curvature:0
+    Z[i]=curvature?-Math.sin(d*curvature)/curvature:-d
+  }
+}
 const get=(data,d)=>{const a=clamp(d+pad,1,size-3),i=Math.floor(a);return mix(data[i],data[i+1],a-i)}
 export const heading=d=>get(A,d), grade=d=>get(S,d), altitude=d=>get(Y,d), curve=d=>get(K,d), bank=d=>get(B,d)
 export function roadPoint(d,l=0,h=0,target=new Vector3()){

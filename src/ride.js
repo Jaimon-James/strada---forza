@@ -112,6 +112,11 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
   const filmDrag=min(.51,.000138*speed*speed)
   const join=1-exp(-dt*(19+speed*2.7)),shed=1-exp(-dt*(12+speed*1.35))
   const left=clamp(.5+s.ay*cfg.height/(ride.track*g)+ride.leftShock,.171,.829)
+  // A measured roll stiffness split moves each axle's own share of the
+  // load across its own track (docs/CAR_SYSTEM_NOTES.md §6.6).
+  const balance=cfg.balance
+  const leftF=balance?clamp(.5+s.ay*cfg.height*balance.front/(balance.trackFront*g)+ride.leftShock,.171,.829):left
+  const leftR=balance?clamp(.5+s.ay*cfg.height*balance.rear/(balance.trackRear*g)+ride.leftShock,.171,.829):left
   const move=smooth(.3,4.2,speed+abs(s.sideVel))
   const follow=1-exp(-dt*57)
   const filter=1-.77*smooth(27,78,speed)
@@ -119,7 +124,8 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
   for(let i=0;i<4;i++){
     const w=wheels[i]
     const axle=i<2?weightF:1-weightF
-    const load=axle*(i%2?1-left:left)
+    const side=i<2?leftF:leftR
+    const load=axle*(i%2?1-side:side)
     const d=s.d-(w.z*cy+w.x*sy),l=s.l+(w.x*cy-w.z*sy)
     const previous=abs(w.d-d)<1.5?w.d:d
     w.d=d

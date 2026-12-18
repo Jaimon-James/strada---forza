@@ -54,6 +54,17 @@ export function setRatio(s,snap){
   return speed/(s.gear===-1?48:gears[s.gear-1])*cfg.redline
 }
 
+// Engine torque in N·m at rpm from a {rpm, torque} table, linear between
+// points and held flat beyond the ends.
+export function torqueAt(curve,rpm){
+  const x=curve.rpm,y=curve.torque,n=x.length
+  if(rpm<=x[0])return y[0]
+  if(rpm>=x[n-1])return y[n-1]
+  let i=1
+  while(x[i]<rpm)i++
+  return y[i-1]+(y[i]-y[i-1])*(rpm-x[i-1])/(x[i]-x[i-1])
+}
+
 // Longitudinal requests are accelerations before the combined-slip constraint.
 function powertrain(s,cfg,dt){
   const u=s.vel, speed=abs(u), hand=s.hand
@@ -84,7 +95,10 @@ function powertrain(s,cfg,dt){
   const boostLag=opening>s.driveLoad?1/cfg.delivery:20
   s.driveLoad=damp(s.driveLoad,opening,boostLag,dt)
   const shiftCut=s.shift>0?smooth(1,.77,s.shift/s.shiftLength)*smooth(.03,.59,s.shift/s.shiftLength):0
-  const torque=(.735+.465*sin(clamp((load+.13)*2.522,0,Math.PI)))*cfg.boost
+  // A car with a measured torque curve (src/cars) replaces the shared shape:
+  // power × torque then equals T(rpm) × ω_redline × 0.893 / mass.
+  const torque=cfg.curve?torqueAt(cfg.curve,s.rpm)*cfg.redline*Math.PI/30/(s.car.power*745.7):
+    (.735+.465*sin(clamp((load+.13)*2.522,0,Math.PI)))*cfg.boost
   const hp=s.car.power
   const power=hp*745.7*.893/s.car.weight
   const coupledSpeed=cfg.gears[max(0,s.gear-1)]/3.6
@@ -193,7 +207,13 @@ export function stepChassis(s,input,dt){
   const ride=sampleRide(s,cfg,dt,speed,cy,sy,weightF,g)
   const [drive,brake,resistance]=powertrain(s,cfg,dt)
   const capacity=coefficient*g*(1-lateralTransfer)
-  const front=capacity*ride.front,rear=capacity*ride.rear,grip=front+rear
+  // With a measured front/rear roll stiffness, each axle loses grip with
+  // the square of its share of the roll moment over its share of the
+  // weight (docs/CAR_SYSTEM_NOTES.md §6.6). Without one, the split is neutral.
+  const balance=cfg.balance
+  const capacityF=balance?coefficient*g*(1-lateralTransfer*balance.front**2):capacity
+  const capacityR=balance?coefficient*g*(1-lateralTransfer*balance.rear**2):capacity
+  const front=capacityF*ride.front,rear=capacityR*ride.rear,grip=front+rear
   const a=cfg.wb*(1-cfg.front),b=cfg.wb*cfg.front
   const dir=u<-.01?-1:1
   const beta=atan2(v,max(2.4,speed))
@@ -242,9 +262,9 @@ export function stepChassis(s,input,dt){
   const modulation=1-brake*(.058+.074*wet)
   const [fl,fr,rl,rr]=ride.wheels
   const [fx0,fy0,lossF,splitF,shareF,frontUse]=axle(fl,fr,driveF-dir*stopF,frontSlip,
-    capacity,cfg.corner,priority,modulation,0,stopF>abs(driveF))
+    capacityF,balance?cfg.corner*balance.cornerFront:cfg.corner,priority,modulation,0,stopF>abs(driveF))
   const [fx1,fy1,lossR,splitR,shareR,rearUse]=axle(rl,rr,driveR-dir*stopR,rearSlip,
-    capacity,cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
+    capacityR,balance?cfg.corner*1.082*balance.cornerRear:cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
   const fx=fx0*cd-fy0*sd,fy=fy0*cd+fx0*sd
   const ax=fx+fx1, ay=fy+fy1
   const groundX=-GRAVITY*(slope*cy+incline*sy)*smooth(0,1.6,speed)
@@ -359,9 +379,10 @@ export function suspension(s,dt){
   // gradually. The stiffer track car supports more load per mm of travel.
   const sink=min(.014,.013*(cfg.aero*s.vel*s.vel+wingG)/(rate*rate))
   const heave=clamp((1-s.normalG)*.067+ride.heave-sink,-.032,.024)
-  spring(s,'pitch','pitchRate',pitch,338,13,rate,dt,-.075,.075)
-  spring(s,'roll','rollRate',roll,302,12,rate,dt,-.126,.126)
-  spring(s,'heave','heaveRate',heave,248,9.5,rate,dt,-.046,.044)
+  const damping=cfg.damping??1
+  spring(s,'pitch','pitchRate',pitch,338,13*damping,rate,dt,-.075,.075)
+  spring(s,'roll','rollRate',roll,302,12*damping,rate,dt,-.126,.126)
+  spring(s,'heave','heaveRate',heave,248,9.5*damping,rate,dt,-.046,.044)
   s.camYaw=damp(s.camYaw,clamp(s.yaw-.39*s.slide,-.623,.623),7.52,dt)
   s.camRoll=damp(s.camRoll,clamp(s.ay*.00107,-.032,.032),5.41,dt)
   const scrape=s.scrape*.018*sin(s.time*62.9)
