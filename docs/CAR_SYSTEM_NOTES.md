@@ -719,6 +719,17 @@ Risks:
 - Lost badge and grille detail
 - Load time for large models
 
+**Phase 4 status (stopped at step 1).**
+
+Nothing that converts `.modelbin` is installed. I found no Blender, no ForzaTools and no .NET runtime in the usual install folders or on `PATH`.
+
+Nenkai's ForzaTools (https://github.com/Nenkai/ForzaTools, MIT) has a library that reads and serializes Grub/`.modelbin` bundles. But its README:
+- names no export to glTF, FBX or OBJ;
+- does not mention Forza Horizon 2;
+- calls its one model tool, an FH4 → FH5 converter, unfinished.
+
+So no tool known to me turns these models into a format Blender opens. The scaled Verona placeholders (step 3) wait for your choice.
+
 ### Phase 5: map sections, design only
 
 Write `docs/MAP_SECTIONS_PLAN.md`. It covers:
