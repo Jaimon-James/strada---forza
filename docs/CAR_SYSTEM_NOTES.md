@@ -565,7 +565,16 @@ Both assume that each axle carries a share of the roll moment equal to its share
 - **Wheel loads:** `left_i = 0.5 + a_y × h × q_i / (t_i × g)`, where `q_i = φ_i / w_i`. Here `φ_i` is the axle's share of the roll stiffness (§6.3), `w_i` its share of the weight and `t_i` its own track.
 - **Grip loss:** `0.035 × |a_y| / g × q_i²`. The square follows from tyre load sensitivity: the grip an axle loses grows with the square of its load transfer.
 
-With `q_i = 1` and one track, both formulas reduce exactly to today's, so the Verona cars do not change. An axle with more roll stiffness than weight (`q > 1`) loses grip first. More front roll stiffness gives understeer, more rear gives oversteer, as on the real cars. Phase 3's bench reports the balance of each car (steering angle against lateral acceleration on the 100 m circle). If the effect turns out too small to feel, a `BALANCE_GAIN` multiplier on `q − 1` is the one knob.
+With `q_i = 1` and one track, both formulas reduce exactly to today's, so the Verona cars do not change. An axle with more roll stiffness than weight (`q > 1`) loses grip first. More front roll stiffness gives understeer, more rear gives oversteer, as on the real cars.
+
+**Cornering stiffness (added in Phase 3).** The two terms above act only near the grip limit, and at Strada's lateral accelerations their effect was too small to measure. A real tyre that carries more load transfer also builds its cornering force more slowly, so each axle's cornering stiffness is scaled too:
+
+- front: `corner × (1 − BALANCE_GAIN × (q_F − 1))`
+- rear: `corner × 1.082 × (1 − BALANCE_GAIN × (q_R − 1))`
+
+`BALANCE_GAIN` = 0.5 (`src/cars/derive.js`): an axle with 10 % more of the roll moment than of the weight loses 5 % of its cornering stiffness. With `q = 1` the factor is exactly 1.
+
+`tests/car-features.test.js` checks the effect on the bench circle (§7, Phase 3). The test compares a car with front-heavy roll stiffness, a neutral car and a rear-heavy one. At 0.6 g, their understeer angles (road-wheel angle minus wheelbase over radius) must fall in that order, each step by at least 20 %.
 
 ## 7. Plan for Phases 2–5
 
@@ -634,9 +643,9 @@ Phase 4 moves the mesh rules into `model` when the Forza bodies arrive.
    - holds a hand-written table: slot, MediaName, display name, crank type, and real-world reference figures with their sources.
    - applies §6 and writes `local-assets/cars/<MediaName>/spec.json` and `local-assets/cars/index.json` (slot → id).
    - prints the derived values, the global factors and every `estimated` field.
-2. **`chassis.js` and `ride.js`** get torque curve mode (§6.4), the per-axle balance (§6.6) and the body damping multiplier. Each is used only when a definition supplies it, so the Verona cars keep identical results.
-3. **Dev loading.** In `npm run dev`, a guarded branch (`import.meta.env.DEV`) fetches `/local-assets/cars/index.json`. If it exists, each slot's definition comes from its spec; otherwise the Verona definitions stay. A `?verona` URL switch turns it off, so the same slot can be driven both ways for comparison. The loader is a separate module imported only inside that branch, so the build drops it. The licence guard already fails if `local-assets` appears in `dist/`. No `vite.config.js` is needed.
-4. **`tools/car-bench.mjs`** runs headless with the same `Drive` class. A Node module hook substitutes a flat straight or a constant 100 m radius road for `route.js`, so no game code changes. It measures 0–100 km/h, 0–200 km/h, top speed, 100–0 km/h braking distance and steady cornering on a 100 m radius. It prints each result beside `reference` and the database figures, with the percentage difference. It also runs the Verona definitions, as a baseline.
+2. **`chassis.js` and `ride.js`** get torque curve mode (§6.4), the per-axle balance (§6.6) and the body damping multiplier. Each is used only when a definition supplies it, so the Verona cars keep identical results. `thermals.js` moves the rear wing only for a definition with `aero.activeWing`, which the Corsa sets and the 911 does not.
+3. **Dev loading.** In `npm run dev`, a guarded branch (`import.meta.env.DEV`) at the end of `src/cars/index.js` fetches `/local-assets/cars/index.json`. If it exists, each slot's definition comes from its spec; otherwise the Verona definitions stay. A `?verona` URL switch turns it off, so the same slot can be driven both ways for comparison. The loader (`src/cars/local.js`) is a separate module imported only inside that branch, and `applyCar()` replaces the slot's derived tables in place before any game module reads them. The build drops both. The licence guard already fails if `local-assets` appears in `dist/`. No `vite.config.js` is needed.
+4. **`tools/car-bench.mjs`** runs headless with the same `Drive` class. `benchRoad()` in `route.js` replaces the route tables with a flat straight or a constant 100 m radius road (§8, item 19). A lane keeper holds the starting lane, and on the circle the target speed rises by 0.15 m/s each second. It measures 0–100 km/h, 0–200 km/h, top speed, 100–0 km/h braking distance and steady cornering on a 100 m radius. It prints each result beside `reference` and the database figures, with the percentage difference. It also runs the Verona definitions, as a baseline.
 5. **Tune** through spec values or the §6.5 factors until each result is within about 10 % of its reference. Keyboard and gamepad response and the assists stay as they are.
 6. **Reference figures:**
    - 0–100 km/h, 0–200 km/h and top speed: manufacturer claims.
@@ -648,13 +657,33 @@ New files:
 - Tests for the converter's formulas, using made-up inputs rather than game data
 - A test for the curve mode
 
-Changed files: `chassis.js`, `src/cars/index.js` and `main.js` (the dev hook).
+Changed files: `chassis.js`, `ride.js`, `route.js` (`benchRoad`), `thermals.js`, `src/cars/index.js`, `schema.js` and `derive.js`.
 
 Risks:
 - **Forza physics on Verona bodies.** The visible wheels and the collision shape follow the Verona body (§6.3, Phase column), so the wheelbase and wheel positions can look off by up to 0.2 m.
 - **Arcade terms limit accuracy.** The Tour assist's +6.5 % grip, stability control and the shared 16.42 m/s² brake request limit how close braking and cornering can get without per-car values.
 - **The 911 replaces the AWD Corsa.** Launches will feel different, which is intended.
-- **Dev specs could leak into shared play.** Specs loaded in dev must stay out of ghosts and private drives (§8, item 11).
+- **Mixed physics in shared play.** Ghosts and private drives use the Forza cars in dev (§8, item 11, decided).
+
+**Phase 3 status.**
+
+Built and tested:
+- `tools/forza-to-strada.mjs`, with `tests/forza-to-strada.test.js`, which uses made-up inputs only.
+- `tools/car-bench.mjs` and `benchRoad()`, with a test that the real route comes back exactly.
+- Curve mode, per-axle balance and body damping, tested in `tests/car-features.test.js`.
+- `applyCar()` and the dev loader. In a browser, the dev server loads the three specs, `?verona` keeps the original cars, and the build contains neither.
+- The `aero.activeWing` flag.
+
+Bench results for the converted cars, on Verona bodies, with the Tour assist and the grip mean kept at the Verona level (§6.5):
+
+| Figure | Against the published figures |
+| --- | --- |
+| Top speed | 3–4 % under, for all three |
+| 0–100 km/h and 0–200 km/h | 9–30 % quicker. Launches are traction-limited at a steady 1.17 g. |
+| 100–0 km/h | 17 % shorter than the one published test (458) |
+| Cornering | Far above road-car levels, as for the Verona cars |
+
+Tuning waits for one decision (§8, item 20).
 
 ### Phase 4: Forza bodies, dev only
 
@@ -717,3 +746,15 @@ Each item includes the smallest change I propose.
 16. **Database reference figures.** You chose real-world figures. The database's own "real-world" times are for 0–60 mph and 0–100 mph, and its top speeds for two of the cars are well above the manufacturer figures. They are shown only for comparison.
 17. **`export_fh2_specs.py`** is not in the workspace. The converter reads the database directly, as you decided.
 18. **Doors and mirrors in a shared folder.** One car's doors, handles and mirrors are in `forza/cars/_library/`, not in its own zip. The Phase 4 conversion must include them.
+19. **The bench road.** I had planned a Node module hook to replace `route.js`. A short `benchRoad(curvature)` in `route.js` does the same with less machinery. The game never calls it, and `benchRoad(null)` rebuilds the real route, which a test checks.
+20. **"Within about 10 %" against "still feel like Strada".** Strada's tyre friction is about 1.5 times a real road tyre's. The converted 911 launches at a steady 1.17 g on its rear axle alone, and the Verona cars hold 1.26–1.87 g on the 100 m circle.
+    - **With the grip mean kept at the Verona level** (§6.5, today), the cars feel like Strada cars. But launches are 9–30 % quicker than the published figures, braking is 17–36 % shorter and cornering grip is far higher.
+    - **With one global grip factor of about 0.7,** the 911 lands within about 10 % on everything except braking (13 % short). But the 458's 0–100 km/h becomes 34 % slow, because its traction control holds it at 0.7 g. The 288 GTO's 0–200 km/h stays 18 % quick.
+
+    No single grip factor meets both aims. Options:
+    - (a) Keep Strada's grip and tune only acceleration.
+    - (b) Real grip, plus per-car launch values.
+    - (c) A factor in between.
+21. **The 288 GTO's 0–200 km/h reference** (15 s) comes from a secondary source. Strada has no turbo lag after a shift, and no period tyres or gearbox, so with its power and weight it reaches 200 km/h much sooner.
+22. **Braking and cornering references.** For the 911 and the 288 GTO I found no published 100–0 km/h test of the exact car, and for none of the three a skidpad figure. The game's figures stand in for these (60–0 mph scaled to 100 km/h, and lateral g at 60 mph) and are marked "game" in the bench.
+23. **Photo-mode captions** in `plates.js` still name the Verona cars. They caption photos of the Verona bodies, so they change with the bodies in Phase 4.
