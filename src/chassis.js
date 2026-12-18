@@ -1,4 +1,5 @@
 import {lineup} from './motor.js'
+import {setup,upshift} from './cars/index.js'
 import {resetRide,sampleRide} from './ride.js'
 import {stepAero,stepBrakes} from './thermals.js'
 import {bank,clamp,curve,grade,heading,mix,smooth,tunnelShade,LENGTH} from './route.js'
@@ -10,20 +11,10 @@ const GRAVITY=9.81
 // front and drive give the front axle's share of static weight and torque.
 // aero adds vertical load in g per (m/s)², delivery is throttle lag in s.
 // spring scales the body resonance, preserving the damping ratio.
-export const setup=[
-  {wb:2.54,radius:.352,front:.421,height:.465,inertia:1.55,drive:.34,
-    nose:2.24,tail:2.274,redline:7850,gears:[72,113,159,204,248,283,318],
-    corner:11.2,aero:.000143,delivery:.104,spring:1,brakes:.604,lock:.487,boost:.994},
-  {wb:2.77,radius:.364,front:.438,height:.412,inertia:1.624,drive:0,
-    nose:2.305,tail:2.36,redline:8850,gears:[89,132,180,228,273,313,349],
-    corner:12.4,aero:.000196,delivery:.068,spring:1.115,brakes:.615,lock:.441,boost:.969},
-  {wb:2.49,radius:.334,front:.484,height:.528,inertia:1.47,drive:0,
-    nose:2.215,tail:2.208,redline:7440,gears:[82,133,191,243,292],
-    corner:10.1,aero:.000089,delivery:.235,spring:.873,brakes:.646,lock:.524,boost:.941}
-]
+export {setup}
 
-// Upshift time in seconds per car. Every car downshifts in 0.126 s.
-export const upshift=[.151,.092,.243]
+// Upshift time in seconds per car, from src/cars. Every car downshifts in 0.126 s.
+export {upshift}
 
 export function setRatio(s,snap){
   const cfg=setup[s.carId]

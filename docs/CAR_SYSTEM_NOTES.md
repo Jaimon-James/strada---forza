@@ -600,6 +600,32 @@ Risks:
 - **The audio worklet cannot import modules**, so engine data must travel in the bank (§5).
 - **Variant ids:** `variant` 3–5 already means a traffic car in about ten places.
 
+**Phase 2 status (done).**
+
+`src/cars/` holds four kinds of file:
+- `schema.js`: types and `validateCar()`.
+- `derive.js`: the conversions.
+- The three Verona definitions.
+- `index.js`: the roster.
+
+The game now reads these values from the definitions:
+- `lineup` and `setup`
+- the upshift times, aquaplaning speeds and ride patches
+- the brake heat sets
+- the race numbers
+- each car's engine sound fields: rev limit, turbo, firing intervals, per-cylinder balance and gearbox teeth
+- the maker shown in the garage
+
+`tests/verona-equivalence.test.js` proves all of it against the golden trace: identical tables and sound digests, and every sample within 1e-9.
+
+Deliberately still keyed by slot, because each slot keeps its Verona body and character until Phase 4:
+- the mesh rules in §2 under body, damage and effects: shader lamp and window tests, livery positions, cabins, trim boxes, debris planes, lamp covers, LOD, tyre and rim visuals, the collision hull chamfer
+- the cockpit interiors and dials
+- the cabin filter and gear-change sounds, which are part of the slot's sound character
+- the photo-mode captions in `plates.js`
+
+Phase 4 moves the mesh rules into `model` when the Forza bodies arrive.
+
 ### Phase 3: Forza handling in the three slots, on Verona bodies
 
 1. **`tools/forza-to-strada.mjs`** runs on Node 24 with no new dependency. It:

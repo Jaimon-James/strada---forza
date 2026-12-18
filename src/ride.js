@@ -1,4 +1,5 @@
 import {nearestJoint} from './bays.js'
+import {patchHubs,skimStart} from './cars/index.js'
 import {newCasing,stepCasing} from './casing.js'
 import {shoulderContact} from './road-detail.js'
 import {resetRotors,resetWing} from './thermals.js'
@@ -7,14 +8,12 @@ import {bridges,clamp,mix,noise,ranges,smooth} from './route.js'
 const {abs,exp,max,min}=Math
 // Nominal speed at which a *deep* film starts to lift an unloaded tread.
 // The wide track rubber clears water less readily than the narrower tyres.
-export const skimStart=[33,30.5,34]
+export {skimStart}
 
 // Match the STR1 hub coordinates and the additional 34 mm wet tread offset
 // in contact-trails. These positions are relative to the body origin, which
 // is slightly different from the centre of mass used in the yaw equation.
-export const patches=[
-  [.842,-1.202,1.338], [.885,-1.317,1.453], [.823,-1.177,1.313]
-].map(([hub,f,r])=>({x:Math.fround(hub)+.034,f:Math.fround(f),r:Math.fround(r)}))
+export const patches=patchHubs.map(([hub,f,r])=>({x:Math.fround(hub)+.034,f:Math.fround(f),r:Math.fround(r)}))
 
 function wheel(x,z){
   return {x,z,d:0,l:0,load:0,grip:1,shoulder:0,paint:0,puddle:0,film:0,

@@ -1,3 +1,14 @@
+import {engineSounds,soundCharacters} from './cars/index.js'
+// Sound character of each garage slot: exhaust and intake tracts, mounts,
+// mixing and cabin. The engine-specific fields (rev limit, turbo, firing
+// intervals, per-cylinder balance and gearbox teeth) come from the car
+// definitions in src/cars, so a different engine keeps its slot's sound.
+const characters=[
+  {name:'6S',scale:1.042,height:.348,mix:.899,rock:.086,torque:.998,outlet:316,mount:121,ducts:[1.773,3.319,5.288],modes:[115,192,307,512,758,1316,2350],chamber:186,throat:712,flap:3380},
+  {name:'R',scale:.707,height:.427,mix:.667,rock:.678,torque:1.79,outlet:493,mount:159,ducts:[1.458,2.347,4.608],modes:[143,244,385,586,841,1620,2740],chamber:217,throat:1058,flap:4860},
+  {name:'82',scale:.967,height:.391,mix:.49,rock:1.04,torque:1.322,outlet:251,mount:106,ducts:[2.207,3.785,6.472],modes:[92,156,262,407,637,997,1880],chamber:142,throat:557,flap:2810}
+]
+
 // An engine cycle spans 720 crank degrees. A spacing of 1 is 120 degrees
 // on a six or 72 on a ten. Tract lengths and reflections below are tuned
 // for these fictional cars. The small fixed timing offsets are in ms.
@@ -7,30 +18,7 @@
 // the runners, expansion chamber and tailpipe. The three resulting impulse
 // responses are continuous between firings, including during torque cuts.
 export function powerBank(rate){
-  const models=[
-    {name:'6S',rpm:7850,scale:1.042,lag:10.4,turbo:.78,
-      spacing:[1,1,1,1,1,1],gain:[1.085,.925,.996,1.076,1.074,.943],
-      mountArm:[.825,.294,-.944,.916,.279,-1.094],height:.348,mix:.899,rock:.086,torque:.998,
-      teeth:[13,17,21,24,27,30,33],outlet:316,mount:121,
-      runner:[.098,-.127,.022,.118,-.094,-.057],
-      ducts:[1.773,3.319,5.288],modes:[115,192,307,512,758,1316,2350],
-      chamber:186,throat:712,flap:3380},
-    {name:'R',rpm:8850,scale:.707,lag:16.5,turbo:0,
-      spacing:[.75,1.25,.75,1.25,.75,1.25,.75,1.25,.75,1.25],
-      gain:[1.108,.887,1.092,.968,1.087,.854,1.036,1.131,.912,.925],
-      mountArm:[.874,.562,-.637,-.961,.186,.918,.371,-.527,-.876,.098],height:.427,mix:.667,rock:.678,torque:1.79,
-      teeth:[12,16,19,23,26,29,31],outlet:493,mount:159,
-      runner:[-.056,.032,.069,-.041,-.015,.057,-.083,.028,.017,-.022],
-      ducts:[1.458,2.347,4.608],modes:[143,244,385,586,841,1620,2740],
-      chamber:217,throat:1058,flap:4860},
-    {name:'82',rpm:7440,scale:.967,lag:4.71,turbo:1.17,
-      spacing:[.75,1.25,.75,1.25,.75,1.25],gain:[1.177,.884,.953,1.054,1.039,.783],
-      mountArm:[1.102,.362,-.973,.943,-.416,-1.191],height:.391,mix:.49,rock:1.04,torque:1.322,
-      teeth:[13,18,23,28,32],outlet:251,mount:106,
-      runner:[-.193,.294,.166,-.235,.065,.247],
-      ducts:[2.207,3.785,6.472],modes:[92,156,262,407,637,997,1880],
-      chamber:142,throat:557,flap:2810}
-  ]
+  const models=engineSounds.map((engine,i)=>({...characters[soundCharacters[i]],...engine}))
   function tune(y,energy){
     let dc=0
     const n=y.length
