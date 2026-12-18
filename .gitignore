@@ -23,3 +23,17 @@ Thumbs.db
 *.wav
 *.tar
 STRADA-Privat.html
+
+# Private game data from Forza Horizon 2 and everything converted from it.
+# Local use only: never commit, build or deploy. tools/check-local-assets.mjs enforces this.
+/forza/
+/local-assets/
+specs/
+fh2_car_specs.csv
+*.slt
+*.modelbin
+*.swatchbin
+*.carbin
+*.gr2
+*.avpins
+*.shaderbin
