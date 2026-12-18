@@ -137,16 +137,22 @@ const fmt=(value,digits=1)=>value==null?'-':value.toFixed(digits)
 
 function report(car,result){
   const ref=car.reference??{}
+  // A reference whose source is the game's own figure is marked "game".
+  const kind=key=>/^game/.test(ref.sources?.[key]??'')?' game':''
   const top=ref.topSpeed?ref.topSpeed*3.6:null
   const lines=[
     `slot ${car.slot}: ${car.make} ${car.displayName}${car.model?.standIn?' (stand-in body)':''}`,
-    `  0-100 km/h   ${fmt(result.to100,2)} s`+(ref.zeroTo100?`   ref ${ref.zeroTo100} s${pct(result.to100,ref.zeroTo100)}`:''),
-    `  0-200 km/h   ${fmt(result.to200,2)} s`+(ref.zeroTo200?`   ref ${ref.zeroTo200} s${pct(result.to200,ref.zeroTo200)}`:''),
-    `  top speed    ${fmt(result.top)} km/h`+(top?`   ref ${fmt(top)} km/h${pct(result.top,top)}`:''),
-    `  100-0 km/h   ${fmt(result.distance)} m`+(ref.braking100?`   ref ${ref.braking100} m${pct(result.distance,ref.braking100)}`:''),
-    `  lateral      ${fmt(result.held,3)} g held on R100`+(ref.lateralG?`   ref ${ref.lateralG} g${pct(result.held,ref.lateralG)}`:''),
+    `  0-100 km/h   ${fmt(result.to100,2)} s`+(ref.zeroTo100?`   ref${kind('zeroTo100')} ${fmt(ref.zeroTo100,2)} s${pct(result.to100,ref.zeroTo100)}`:''),
+    `  0-200 km/h   ${fmt(result.to200,2)} s`+(ref.zeroTo200?`   ref${kind('zeroTo200')} ${fmt(ref.zeroTo200,2)} s${pct(result.to200,ref.zeroTo200)}`:''),
+    `  top speed    ${fmt(result.top)} km/h`+(top?`   ref${kind('topSpeed')} ${fmt(top)} km/h${pct(result.top,top)}`:''),
+    `  100-0 km/h   ${fmt(result.distance)} m`+(ref.braking100?`   ref${kind('braking100')} ${fmt(ref.braking100)} m${pct(result.distance,ref.braking100)}`:''),
+    `  lateral      ${fmt(result.held,3)} g held on R100`+(ref.lateralG?`   ref${kind('lateralG')} ${fmt(ref.lateralG,3)} g${pct(result.held,ref.lateralG)}`:''),
     `  understeer   ${fmt(result.understeer[0],2)} deg at 0.3 g, ${fmt(result.understeer[1],2)} deg at 0.6 g`,
   ]
+  // The database's own figures, for comparison only (mph converted).
+  const db=ref.database
+  if(db)lines.push(`  database     0-60 mph ${fmt(db.zeroTo60mph,2)} s, 0-100 mph ${fmt(db.zeroTo100mph,2)} s, `+
+    `top ${fmt(db.topSpeedMph*1.609344)} km/h, 60-0 mph ${fmt(db.brake60mph)} m, ${fmt(db.lateralG60mph,3)} g at 60 mph`)
   return lines.join('\n')
 }
 

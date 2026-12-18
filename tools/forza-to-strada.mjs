@@ -1,0 +1,402 @@
+// Converts three cars from your own Forza Horizon 2 files into Strada car
+// definitions for local development (docs/CAR_SYSTEM_NOTES.md §6).
+//
+//   node tools/forza-to-strada.mjs          write local-assets/cars/
+//   node tools/forza-to-strada.mjs --dry    print only, write nothing
+//   options: --db <gamedbRC.slt>  --cars <folder of car zips>  --out <folder>
+//
+// It reads the game database read-only through node:sqlite and each car
+// zip's Locators.xml, and writes local-assets/cars/<MediaName>/spec.json
+// plus local-assets/cars/index.json, which the dev server loads in place of
+// the Verona cars (src/cars/local.js).
+//
+// Everything it reads and writes is private. forza/ and local-assets/ are
+// ignored by git, and tools/check-local-assets.mjs keeps them out of
+// commits and builds. This file holds field names, formulas and published
+// real-world figures only, never values from the game.
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {dirname,join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {inflateRawSync} from 'node:zlib'
+import {assertCar} from '../src/cars/schema.js'
+import {derive,liftAreaFor,round} from '../src/cars/derive.js'
+import corsa from '../src/cars/verona-corsa-6s.js'
+import falco from '../src/cars/verona-falco-r.js'
+import strale from '../src/cars/verona-strale-82.js'
+
+const root=join(dirname(fileURLToPath(import.meta.url)),'..')
+const {PI,sqrt}=Math
+const VERONA=[corsa,falco,strale]
+
+// Published figures for each slot's car. Braking and lateral grip have no
+// published road test for these exact cars except where listed; the
+// converter then uses the game's own figure and marks it.
+export const CARS=[
+  {slot:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',
+    reference:{zeroTo100:3.5,zeroTo200:9.8,topSpeed:330/3.6,sources:{
+      zeroTo100:'Porsche press release, May 2010: https://newswire.ca/news-releases/911-gt2-rs-the-most-powerful-street-legal-porsche-of-all-time-539810871.html',
+      zeroTo200:'Porsche press release, May 2010 (as above)',
+      topSpeed:'Porsche press release, May 2010 (as above)'}}},
+  {slot:1,media:'FER_458Speciale_15',make:'Ferrari',displayName:'458 Speciale',crank:'flat-plane',
+    reference:{zeroTo100:3.0,zeroTo200:9.1,topSpeed:325/3.6,braking100:29.8,sources:{
+      zeroTo100:'Ferrari: https://458speciale.ferrari.com',
+      zeroTo200:'Ferrari: https://458speciale.ferrari.com',
+      topSpeed:'Ferrari: over 325 km/h',
+      braking100:'Auto Bild test, via https://fastestlaps.com/tests/msl2m4m1lblc'}}},
+  {slot:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',
+    reference:{zeroTo100:4.9,zeroTo200:15,topSpeed:305/3.6,sources:{
+      zeroTo100:'Secondary sources, no Ferrari sheet found: https://www.auto-data.net/en/ferrari-288-gto-2.9-v8-400hp-43702',
+      zeroTo200:'Secondary source: https://www.italpassion.fr/en/cars/ferrari-288-gto/',
+      topSpeed:'Secondary sources agree on about 305 km/h: https://en.wikipedia.org/wiki/Ferrari_288_GTO'}}},
+]
+
+// Global factors (§6.5). INERTIA_K is fitted to the three Verona cars; the
+// others are computed on each run so the three converted cars keep the
+// Verona cars' average grip, downforce and body damping.
+export const INERTIA_K=.757
+// Rim radius of each Verona slot's wheel; art/coachwork.py rotor() draws
+// the disc at 0.782 of it.
+export const VERONA_RIM_RADIUS=[.262,.273,.221]
+const DISC_SHARE=.782
+const MPH=1.609344
+
+// ---------------------------------------------------------------- ZIP files
+
+// Returns one entry of a ZIP archive as a Buffer. Supports stored and
+// deflated entries, which is what the car zips use; not ZIP64.
+export function readZipEntry(zip,name){
+  let end=-1
+  for(let i=zip.length-22;i>=Math.max(0,zip.length-65557);i--){
+    if(zip.readUInt32LE(i)===0x06054b50){end=i;break}
+  }
+  if(end<0)throw new Error('not a ZIP archive (no end of central directory)')
+  const count=zip.readUInt16LE(end+10)
+  let p=zip.readUInt32LE(end+16)
+  for(let n=0;n<count;n++){
+    if(zip.readUInt32LE(p)!==0x02014b50)throw new Error('damaged ZIP central directory')
+    const method=zip.readUInt16LE(p+10),size=zip.readUInt32LE(p+20),full=zip.readUInt32LE(p+24)
+    const nameLength=zip.readUInt16LE(p+28),extra=zip.readUInt16LE(p+30),comment=zip.readUInt16LE(p+32)
+    const local=zip.readUInt32LE(p+42)
+    const entry=zip.toString('utf8',p+46,p+46+nameLength)
+    p+=46+nameLength+extra+comment
+    if(entry!==name)continue
+    if(zip.readUInt32LE(local)!==0x04034b50)throw new Error(`damaged ZIP entry ${name}`)
+    const start=local+30+zip.readUInt16LE(local+26)+zip.readUInt16LE(local+28)
+    const data=zip.subarray(start,start+size)
+    if(method===0)return Buffer.from(data)
+    if(method===8){
+      const out=inflateRawSync(data)
+      if(out.length!==full)throw new Error(`ZIP entry ${name} inflated to the wrong size`)
+      return out
+    }
+    throw new Error(`ZIP entry ${name} uses unsupported method ${method}`)
+  }
+  return null
+}
+
+// ---------------------------------------------------------------- Locators
+
+// Locator name → translation {x,y,z} in Forza's frame (+Z forward, origin
+// at mid body length and at ride height).
+export function parseLocators(xml){
+  const out={}
+  for(const [,name,transform] of xml.matchAll(/<Name value="([^"]+)"\/>\s*<SceneTransform ([^>]+?)\/>/g)){
+    const value=key=>Number(transform.match(new RegExp(`value\\._${key}="([^"]+)"`))?.[1])
+    out[name]={x:value(41),y:value(42),z:value(43)}
+  }
+  return out
+}
+
+// Forza frame → Strada car frame (§6.1): Z flips, and the ground is one ride
+// height below the origin, interpolated linearly between the axles.
+export function toCarFrame(point,{frontZ,rearZ,rideFront,rideRear}){
+  const f=(point.z-rearZ)/(frontZ-rearZ)
+  return {x:round(point.x),y:round(point.y+rideRear+(rideFront-rideRear)*f),z:round(-point.z)}
+}
+
+// ---------------------------------------------------------------- Formulas
+
+// Unloaded tyre radius (m) from width (mm), aspect (%) and rim (in).
+export const tyreRadius=(width,aspect,rim)=>.0127*rim+width*aspect/100000
+
+// Full-throttle torque curve (§6.4) as [rpm, N·m] pairs up to the redline,
+// normalised so that its peak power equals peakPower (W).
+export function torqueCurveFrom({values,torqueScale,boost=1,maxRPM,entries,redline,peakPower}){
+  const step=maxRPM/(entries-1)
+  const points=[]
+  for(let i=0;i<values.length;i++){
+    const v=values[i]
+    if(!(v>=0))break // the negative end marker
+    const rpm=i*step,torque=v*torqueScale*boost
+    if(rpm<=redline){points.push([rpm,torque]);continue}
+    const [r0,t0]=points[points.length-1]
+    if(r0<redline)points.push([redline,t0+(torque-t0)*(redline-r0)/(rpm-r0)])
+    break
+  }
+  if(points.length<2)throw new Error('torque curve has fewer than two points below the redline')
+  const peak=Math.max(...points.map(([rpm,torque])=>torque*rpm*PI/30))
+  const k=peakPower/peak
+  return points.map(([rpm,torque])=>[round(rpm),round(torque*k)])
+}
+
+// Forward gear ratios and final drive. NumGears counts reverse (GearRatio0).
+export function forwardRatios(trans){
+  const gearRatios=[]
+  for(let i=1;i<trans.NumGears;i++)gearRatios.push(trans['GearRatio'+i])
+  return {gearRatios,finalDrive:trans.FinalDriveRatio}
+}
+
+// Mean damping ratio over bump and rebound, front and rear, with spring and
+// damper rates in N/mm and N·s/mm per wheel (§6.2, units inferred).
+export function dampingRatio(springF,springR,mass,frontShare){
+  const zeta=(spring,c,corner)=>c*1000/(2*sqrt(spring.DefSpringRate*1000*corner))
+  const cornerF=mass*frontShare/2,cornerR=mass*(1-frontShare)/2
+  return (zeta(springF,springF.DefDampenBumpRate,cornerF)+zeta(springF,springF.DefDampenReboundRate,cornerF)+
+    zeta(springR,springR.DefDampenBumpRate,cornerR)+zeta(springR,springR.DefDampenReboundRate,cornerR))/4
+}
+
+const mean=list=>list.reduce((sum,x)=>sum+x,0)/list.length
+
+// Factors that keep the converted cars' mean grip, downforce and body
+// damping equal to the Verona cars' (§6.5).
+export function globalFactors(raws,verona=VERONA){
+  const veronaSetup=verona.map(car=>derive(car).setup)
+  const downforce=raw=>(raw.car.BodyAeroForwardDownforceFront+raw.car.BodyAeroForwardDownforceRear)/raw.weight.Mass
+  return {
+    INERTIA_K,
+    GRIP_SCALE:round(mean(verona.map(car=>car.tyres.grip))/mean(raws.map(raw=>raw.car.SimLatGees60MPH))),
+    AERO_SCALE:round(mean(veronaSetup.map(setup=>setup.aero))/mean(raws.map(downforce))),
+    DAMPING_SCALE:round(1/mean(raws.map(raw=>dampingRatio(raw.springF,raw.springR,raw.weight.Mass,raw.weight.CMBackFront)))),
+  }
+}
+
+const NUMBERS=['','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve']
+export function describeEngine({config,cylinders,aspiration}){
+  const lead={Natural:'Naturally aspirated',Turbo:'Turbocharged','Twin Turbo':'Twin-turbo',
+    Supercharger:'Supercharged',Supercharged:'Supercharged'}[aspiration]??aspiration
+  const layout={V:`V${cylinders}`,W:`W${cylinders}`,I:`inline ${NUMBERS[cylinders]??cylinders}`,
+    F:`flat ${NUMBERS[cylinders]??cylinders}`,Rotary:'rotary'}[config]??`${cylinders}-cylinder`
+  return `${lead} ${layout}`
+}
+
+// Repeats a slot's per-cylinder values to n cylinders.
+const perCylinder=(values,n)=>Array.from({length:n},(_,i)=>values[i%values.length])
+// The slot's gear-whine teeth, cut or extended to n gears.
+function teethFor(teeth,n){
+  const out=teeth.slice(0,n)
+  while(out.length<n)out.push(out[out.length-1]+(out[out.length-1]-out[out.length-2]))
+  return out
+}
+
+// ---------------------------------------------------------------- One car
+
+// raw: the database rows for one car plus its locators (see readRaw).
+// hand: one entry of CARS. factors: from globalFactors.
+export function convertCar(raw,hand,factors){
+  const slotCar=VERONA[hand.slot]
+  const {car,body,weight,cam,curve,boost,trans,diff,brakes,springF,springR,arbF,arbR}=raw
+  const mass=weight.Mass,frontShare=weight.CMBackFront
+  const values=[]
+  for(let i=0;i<curve.NumTorqueValues;i++)values.push(curve['v'+i])
+  const power=car.SimPeakPower*100,redline=cam.RedlineRPM
+  const cylinders=raw.cylinders.Number
+  const natural=raw.aspiration.Aspiration==='Natural'
+  const {gearRatios,finalDrive}=forwardRatios(trans)
+  const split=diff.RearToqueSplit>1?diff.RearToqueSplit/100:diff.RearToqueSplit
+  const frontTorqueShare={RWD:0,FWD:1,AWD:round(1-split)}[raw.driveType.DriveType]
+  const front={radius:round(tyreRadius(car.FrontTireWidthMM,car.FrontTireAspect,car.FrontWheelDiameterIN)),width:car.FrontTireWidthMM/1000}
+  const rear={radius:round(tyreRadius(car.RearTireWidthMM,car.RearTireAspect,car.RearWheelDiameterIN)),width:car.RearTireWidthMM/1000}
+  const disc={front:brakes.FrontBrakeSizeMM/1000,rear:brakes.RearBrakeSizeMM/1000}
+  const slotDisc=2*DISC_SHARE*VERONA_RIM_RADIUS[hand.slot]
+  const downforce=(car.BodyAeroForwardDownforceFront+car.BodyAeroForwardDownforceRear)/mass
+  const damping=dampingRatio(springF,springR,mass,frontShare)*factors.DAMPING_SCALE
+  const audio=slotCar.audio
+
+  // Locators in Strada's frame; wheel Z gives the axles.
+  const loc=raw.locators
+  const wheel=k=>loc['carLocator_wheel'+k]
+  const frame={frontZ:(wheel('LF').z+wheel('RF').z)/2,rearZ:(wheel('LR').z+wheel('RR').z)/2,
+    rideFront:car.FrontStockRideHeight,rideRear:car.RearStockRideHeight}
+  const locators=Object.fromEntries(Object.entries(loc).map(([name,point])=>[name,toCarFrame(point,frame)]))
+
+  const reference={...hand.reference,sources:{...hand.reference.sources}}
+  if(reference.braking100==null){
+    reference.braking100=round(car.SimBrakeDistance60MPH*(100/(60*MPH))**2)
+    reference.sources.braking100='game figure: SimBrakeDistance60MPH, scaled to 100 km/h'
+  }
+  if(reference.lateralG==null){
+    reference.lateralG=round(car.SimLatGees60MPH)
+    reference.sources.lateralG='game figure: SimLatGees60MPH'
+  }
+  reference.database={
+    zeroTo60mph:car['Time:0-60-sec'],zeroTo100mph:car['Time:0-100-sec'],topSpeedMph:car['TopSpeed-mph'],
+    simTopSpeed:car.SimTopSpeed,brake60mph:car.SimBrakeDistance60MPH,brake100mph:car.SimBrakeDistance100MPH,
+    lateralG60mph:car.SimLatGees60MPH,lateralG120mph:car.SimLatGees120MPH
+  }
+
+  return assertCar({
+    id:car.MediaName,slot:hand.slot,source:'local',
+    displayName:hand.displayName,make:hand.make,year:car.Year,
+    description:describeEngine({config:raw.config.EngineConfig,cylinders,aspiration:raw.aspiration.Aspiration}),
+    paint:slotCar.paint,raceNumber:slotCar.raceNumber,cockpit:slotCar.cockpit,
+    // Phase 3: the slot's Verona body stands in; Phase 4 brings the real one.
+    model:{...slotCar.model,standIn:true},
+    dimensions:{
+      wheelbase:body.Wheelbase,nose:slotCar.dimensions.nose,tail:slotCar.dimensions.tail,width:slotCar.dimensions.width,
+      track:{front:round(body.ModelFrontTrackOuter-front.width),rear:round(body.ModelRearTrackOuter-rear.width)},
+      real:{length:body.Length,width:body.Width,height:body.Height}
+    },
+    mass:{kg:mass,frontShare,cgHeight:weight.CMHeight,yawInertia:round(INERTIA_K*(body.Length**2+body.Width**2)/12*mass)},
+    engine:{
+      type:'curve',power,redline,torqueScale:1,responseTime:slotCar.engine.responseTime,
+      torqueCurve:torqueCurveFrom({values,torqueScale:curve.TorqueScale,boost:boost?.MaxScale??1,
+        maxRPM:cam.TorqueCurveMaxRPM,entries:cam.NumRPMEntriesArray,redline,peakPower:power}),
+      peakTorque:car.SimPeakTorque*100,peakTorqueRpm:round(car.SimPeakTorqueAngVel*30/PI),peakPowerRpm:round(car.SimPeakAngVel*30/PI),
+      cylinders,layout:{V:'V',W:'W',I:'inline',F:'flat',Rotary:'rotary'}[raw.config.EngineConfig]??raw.config.EngineConfig,
+      aspiration:raw.aspiration.Aspiration.toLowerCase().replace(' ','-'),
+      position:raw.placement.EnginePlacement.toLowerCase(),crank:hand.crank
+    },
+    drivetrain:{gearRatios,finalDrive,frontTorqueShare,upshiftTime:trans.GearShiftTime},
+    tyres:{front,rear,grip:round(factors.GRIP_SCALE*car.SimLatGees60MPH),
+      corneringStiffness:slotCar.tyres.corneringStiffness,aquaplaningSpeed:slotCar.tyres.aquaplaningSpeed},
+    suspension:{
+      springRate:{front:springF.DefSpringRate*1000,rear:springR.DefSpringRate*1000},
+      antiRollBar:{front:arbF.DefSwaybarStiffness*1000,rear:arbR.DefSwaybarStiffness*1000},
+      damperRate:{front:{bump:springF.DefDampenBumpRate*1000,rebound:springF.DefDampenReboundRate*1000},
+        rear:{bump:springR.DefDampenBumpRate*1000,rebound:springR.DefDampenReboundRate*1000}},
+      bodyDamping:round(Math.min(1.4,damping))
+    },
+    brakes:{
+      frontBias:slotCar.brakes.frontBias,discDiameter:disc,
+      heatCapacity:{front:round(slotCar.brakes.heatCapacity.front*(disc.front/slotDisc)**2),
+        rear:round(slotCar.brakes.heatCapacity.rear*(disc.rear/slotDisc)**2)},
+      cooling:{...slotCar.brakes.cooling},fade:{...slotCar.brakes.fade}
+    },
+    aero:{liftArea:round(liftAreaFor(factors.AERO_SCALE*downforce,mass)),activeWing:false},
+    steering:{maxAngle:slotCar.steering.maxAngle},
+    performance:{topSpeed:hand.reference.topSpeed??car.SimTopSpeed},
+    audio:{
+      character:hand.slot,lag:audio.lag,turbo:natural?0:audio.turbo,
+      spacing:Array(cylinders).fill(1), // even firing: flat six, flat-plane V8
+      gain:perCylinder(audio.gain,cylinders),mountArm:perCylinder(audio.mountArm,cylinders),
+      runner:perCylinder(audio.runner,cylinders),teeth:teethFor(audio.teeth,gearRatios.length)
+    },
+    locators,
+    factors,
+    estimated:[
+      'mass.yawInertia (INERTIA_K)','mass.cgHeight (assumed from the ground)','dimensions.track (outer track minus tyre width)',
+      'engine.torqueCurve (boost spread evenly over the rpm range)','tyres.grip (GRIP_SCALE)','aero.liftArea (AERO_SCALE)',
+      'suspension.springRate (N/mm inferred)','suspension.antiRollBar (unit assumed as springs)','suspension.damperRate (N·s/mm inferred)',
+      'suspension.bodyDamping (DAMPING_SCALE)','brakes.heatCapacity (slot disc scaled by area)','audio.spacing (crank type by hand)',
+      'audio.gain, audio.mountArm, audio.runner (slot values repeated)','audio.teeth (slot values, cut or extended)'
+    ],
+    fromSlot:[
+      'model','dimensions.nose','dimensions.tail','dimensions.width','engine.responseTime','tyres.corneringStiffness',
+      'tyres.aquaplaningSpeed','brakes.frontBias','brakes.cooling','brakes.fade','steering.maxAngle','audio.lag',
+      ...(natural?[]:['audio.turbo']),'paint','raceNumber','cockpit'
+    ],
+    reference
+  })
+}
+
+// ---------------------------------------------------------------- Reading
+
+export function readRaw(db,media,carsFolder){
+  const one=(sql,...args)=>db.prepare(sql).get(...args)
+  const car=one('select * from Data_Car where MediaName=?',media)
+  if(!car)throw new Error(`${media} is not in the database`)
+  const id=car.Id
+  const engineRow=one('select * from List_UpgradeEngine where Ordinal=? and IsStock=1',id)
+  const engine=one('select * from Data_Engine where EngineID=?',engineRow.EngineID)
+  const cam=one('select * from List_UpgradeEngineCamshaft where EngineID=? and IsStock=1',engine.EngineID)
+  let boost=null
+  for(const kind of ['TurboSingle','TurboTwin','DSC','CSC']){
+    boost??=one(`select * from List_UpgradeEngine${kind} where EngineID=? and IsStock=1`,engine.EngineID)??null
+  }
+  const drivetrain=one('select * from List_UpgradeDrivetrain where Ordinal=? and IsStock=1',id)
+  const suspension=one('select * from List_UpgradeSpringDamper where Ordinal=? and IsStock=1',id)
+  const powertrain=one('select * from Powertrains where Id=?',car.PowertrainID)
+  const sway=side=>one(`select p.* from List_UpgradeAntiSway${side} u join List_AntiSwayPhysics p
+    on p.AntiSwayPhysicsID=u.AntiSwayPhysicsID where u.Ordinal=? and u.IsStock=1`,id)
+  const zip=readFileSync(join(carsFolder,media+'.zip'))
+  const xml=readZipEntry(zip,'Locators.xml')
+  if(!xml)throw new Error(`${media}.zip has no Locators.xml`)
+  return {
+    car,body:one('select * from Data_CarBody where Id=?',id*1000),
+    weight:one('select * from List_UpgradeCarBodyWeight where CarBodyId=? and IsStock=1',id*1000),
+    engine,cam,curve:one('select * from List_TorqueCurve where TorqueCurveID=?',cam.TorqueCurveFullThrottleID),boost,
+    trans:one('select * from List_UpgradeDrivetrainTransmission where DrivetrainID=? and IsStock=1',drivetrain.DrivetrainID),
+    diff:one('select * from List_UpgradeDrivetrainDifferential where DrivetrainID=? and IsStock=1',drivetrain.DrivetrainID),
+    brakes:one('select * from List_UpgradeBrakes where Ordinal=? and IsStock=1',id),
+    springF:one('select * from List_SpringDamperPhysics where SpringDamperPhysicsID=?',suspension.FrontSpringDamperPhysicsID),
+    springR:one('select * from List_SpringDamperPhysics where SpringDamperPhysicsID=?',suspension.RearSpringDamperPhysicsID),
+    arbF:sway('Front'),arbR:sway('Rear'),
+    driveType:one('select * from List_DriveType where ID=?',powertrain.DrivetrainId),
+    placement:one('select * from List_EnginePlacement where ID=?',powertrain.EnginePlacementId),
+    config:one('select * from List_EngineConfig where ConfigID=?',engine.ConfigID),
+    cylinders:one('select * from List_Cylinders where CylinderID=?',engine.CylinderID),
+    aspiration:one('select * from List_Aspiration where AspirationID=?',engine.AspirationID_Stock),
+    locators:parseLocators(xml.toString('utf8'))
+  }
+}
+
+// Checks that would show a wrong unit or a wrong row; returns warnings.
+export function crossCheck(raw,def){
+  const warnings=[]
+  const loc=raw.locators,wb=loc.carLocator_wheelLF.z-loc.carLocator_wheelLR.z
+  if(Math.abs(wb-def.dimensions.wheelbase)>.05)warnings.push(`wheel locators are ${wb.toFixed(3)} m apart, the database wheelbase is ${def.dimensions.wheelbase} m`)
+  if(Math.abs(raw.car.WeightDistribution-def.mass.frontShare)>.02)warnings.push('CMBackFront differs from WeightDistribution')
+  for(const [name,value,lo,hi] of [['front track',def.dimensions.track.front,1.2,2.1],['rear track',def.dimensions.track.rear,1.2,2.1],
+    ['ride height',raw.car.FrontStockRideHeight,.05,.3],['upshift time',def.drivetrain.upshiftTime,.02,1]])
+    if(!(value>=lo&&value<=hi))warnings.push(`${name} ${value} is outside ${lo}–${hi}; check the unit`)
+  const peak=Math.max(...def.engine.torqueCurve.map(p=>p[1]))
+  if(Math.abs(peak/def.engine.peakTorque-1)>.05)warnings.push(`curve peak ${peak.toFixed(0)} N·m differs from SimPeakTorque ${def.engine.peakTorque} N·m by more than 5 %`)
+  return warnings
+}
+
+// ---------------------------------------------------------------- Command
+
+function option(name,fallback){
+  const i=process.argv.indexOf(name)
+  return i>0&&process.argv[i+1]?resolve(process.argv[i+1]):fallback
+}
+
+async function main(){
+  const dbPath=option('--db',join(root,'forza','db','gamedbRC.slt'))
+  const carsFolder=option('--cars',join(root,'forza','cars'))
+  const out=option('--out',join(root,'local-assets','cars'))
+  const dry=process.argv.includes('--dry')
+  for(const path of [dbPath,carsFolder])if(!existsSync(path))throw new Error(`${path} not found`)
+  const {DatabaseSync}=await import('node:sqlite')
+  const db=new DatabaseSync(dbPath,{readOnly:true})
+  const raws=CARS.map(hand=>readRaw(db,hand.media,carsFolder))
+  db.close()
+  const factors=globalFactors(raws)
+  console.log('Global factors:',Object.entries(factors).map(([k,v])=>`${k} ${v}`).join(', '))
+  const index=[]
+  for(const [i,hand] of CARS.entries()){
+    const def=convertCar(raws[i],hand,factors),d=derive(def)
+    console.log(`\nslot ${hand.slot}: ${def.make} ${def.displayName} (${def.id}), ${def.year}, ${def.description}`)
+    console.log(`  ${(def.engine.power/1000).toFixed(0)} kW, ${def.engine.peakTorque.toFixed(0)} N·m, redline ${def.engine.redline}, `+
+      `${def.drivetrain.gearRatios.length} gears to ${d.setup.gears.map(v=>v.toFixed(0)).join('/')} km/h`)
+    console.log(`  ${def.mass.kg} kg, front ${def.mass.frontShare}, grip ${d.lineup.grip}, aero ${d.setup.aero.toExponential(3)}, `+
+      `spring scale ${d.setup.spring.toFixed(3)}, damping ${def.suspension.bodyDamping}`)
+    const b=d.setup.balance
+    console.log(`  balance: front q ${b.front.toFixed(3)} (corner ×${b.cornerFront.toFixed(3)}), rear q ${b.rear.toFixed(3)} (corner ×${b.cornerRear.toFixed(3)})`)
+    for(const warning of crossCheck(raws[i],def))console.log('  WARNING: '+warning)
+    if(!dry){
+      mkdirSync(join(out,def.id),{recursive:true})
+      writeFileSync(join(out,def.id,'spec.json'),JSON.stringify(def,null,1)+'\n')
+    }
+    index.push({slot:def.slot,id:def.id})
+  }
+  console.log('\nEstimated in every spec: '+convertCar(raws[0],CARS[0],factors).estimated.join('; '))
+  if(dry)console.log('\nDry run: nothing written.')
+  else{
+    writeFileSync(join(out,'index.json'),JSON.stringify({cars:index},null,1)+'\n')
+    console.log(`\nWrote ${index.length} specs and index.json to ${out}`)
+  }
+}
+
+const isMain=process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])
+if(isMain)main().catch(error=>{console.error(error.message);process.exit(1)})
