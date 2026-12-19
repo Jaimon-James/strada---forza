@@ -128,6 +128,13 @@ def cabinPlanes(height):
     }
 
 
+def srgbHex(linear):
+    """Blender's linear base colour as the sRGB hex the game's palette uses."""
+    def encode(c):
+        c=min(1.,max(0.,c))
+        return 12.92*c if c<=.0031308 else 1.055*c**(1/2.4)-.055
+    return '#'+''.join('%02x'%round(255*encode(c)) for c in linear)
+
 def describeBody(path,p):
     """A sidecar for the game: what the packet header cannot say.
 
@@ -145,6 +152,8 @@ def describeBody(path,p):
         'housing':[r(mx-.12),r(mz-.072),r(mz+.07),r(-(my+.112)),r(-(my-.103))],
         # Lower the slot's cockpit under a roof lower than the Verona one.
         'cockpitDrop':r(max(0.,VERONA_ROOF[car]-p.H)),
+        # The design colour, as a palette entry for src/motor.js (sRGB hex).
+        'paint':{'name':D['paint'],'hex':D.get('paintHex') or srgbHex(D['lacquer'])},
     }
     info.update(D.get('runtime',{}))
     path.with_suffix('.json').write_text(json.dumps(info,indent=1)+'\n',encoding='utf-8')
@@ -218,6 +227,8 @@ def orbita(p):
 
     return {
         'name':'Orbita GT','paint':'Quartz blue','lacquer':(.05,.11,.2),
+        # The game's metallic paint lifts this mid blue; a deeper hex matches the render.
+        'paintHex':'#1f3d63',
         'deckbase':.145,'profiles':(width,waist,hood,shoulder,roll),
         'base':base,'tailLine':tailLine,'noseLine':noseLine,'capRows':capRows,'glasshouse':glasshouse,
         'ridgeZone':ridgeZone,'ridge':.01,'crown':.024,'crownBlend':.42,'crease':.016,
