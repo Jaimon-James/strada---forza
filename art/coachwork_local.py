@@ -338,24 +338,29 @@ def orbitaHeadlamps():
 
 
 def orbitaTail():
+    # A wedge-shaped cluster at each corner: four short blades that step outboard
+    # as they drop, three red over one white. Body colour runs between the two.
+    top,bot,outer=.714,.604,.83
+    inner=lambda z:mix(.69,.51,(z-bot)/(top-bot))
     for s in (-1,1):
         def lamp(x,z,d):
             return endPoint(-1,s*x,z,d)
+        def wedge(name,z0,z1,d,mat,inset=0.,n=14):
+            grid(name,seq(0.,1.,N(n,3)),seq(z0,z1,N(4,1)),
+                 lambda u,z:lamp(mix(inner(z)+inset,outer-inset,u),z,d),mat,rev=s<0)
         def panel(name,x0,x1,z0,z1,d,mat,n=12):
             grid(name,seq(x0,x1,N(n,3)),[z0,z1],lambda x,z:lamp(x,z,d),mat,rev=s<0)
-        panel('21 · Tail lamp  /  carrier',.29,.83,.626,.704,.003,PIANO,20)
-        panel('21 · Tail lamp  /  light blade',.34,.81,.688,.697,.009,LED,18)
-        panel('21 · Tail lamp  /  lens',.45,.81,.646,.684,.007,RUBY,14)
-        panel('21 · Tail lamp  /  stop bar',.5,.79,.659,.671,.0095,STOP,12)
-        panel('21 · Reversing lamp',.33,.43,.642,.684,.008,WHITE,4)
+        wedge('21 · Tail lamp  /  carrier',bot,top,.003,PIANO)
+        wedge('21 · Tail lamp  /  lens',.634,.708,.006,RUBY,.012)
+        panel('21 · Tail lamp  /  upper blade',.54,.812,.694,.704,.0095,LED,12)
+        panel('21 · Tail lamp  /  stop blade',.6,.812,.668,.678,.0095,STOP,10)
+        panel('21 · Tail lamp  /  lower blade',.66,.812,.642,.652,.0095,LED,8)
+        panel('21 · Reversing lamp',.72,.812,.614,.624,.0095,WHITE,4)
         if lod:continue
-        for x in seq(.52,.78,8):
-            panel('21 · Tail lamp  /  prism',x-.004,x+.004,.648,.682,.0105,RUBY,1)
-        grid('21 · Tail lamp  /  edge',[s*x for x in seq(.29,.83,20)],[(.703,.003),(.707,.006),(.71,.003)],
+        grid('21 · Tail lamp  /  edge',[s*x for x in seq(inner(top),outer,16)],[(top-.001,.003),(top+.003,.006),(top+.006,.003)],
              lambda x,q:endPoint(-1,x,q[0],q[1]),ALLOY,rev=s<0)
-    grid('22 · Centre panel',seq(-.29,.29,N(12,3)),[.626,.704],lambda x,z:endPoint(-1,x,z,.003),PIANO)
     raised=not lod
-    legend('22 · Rear casting  /  Verona','VERONA',lambda x,z,d:endPoint(-1,x,z,.006+d),0,.665,.026,.044,.095,.0058,IVORY,raised=raised)
+    legend('22 · Rear casting  /  Verona','VERONA',lambda x,z,d:endPoint(-1,x,z,.004+d),0,.66,.022,.038,.084,.0052,IVORY,raised=raised)
     legend('22 · Type designation  /  Orbita','ORBITA',lambda x,z,d:endPoint(-1,x,z,.004+d),-.06,.57,.026,.033,.046,.0052,ALLOY,.3,raised)
     legend('22 · Type designation  /  GT','GT',lambda x,z,d:endPoint(-1,x,z,.004+d),.15,.57,.03,.036,.046,.0062,IVORY,.3,raised)
 
@@ -372,20 +377,28 @@ def orbitaDiffuser():
         lathe('25 · Exhaust  /  bore',o,'y',[(.012,.036),(.0,.0005)],DARK,N(20,8))
 
 
+def shutRing(y0,y1,xs,n):
+    """A rounded-oblong shut line round a lid on the upper skin."""
+    A=seq(0,tau,n)[:-1]
+    ym,yh=(y0+y1)/2,(y1-y0)/2
+    return [topPoint(xs*superp(cos(a),.3),ym+yh*superp(sin(a),.3),.0012) for a in A]
+
+
 def orbitaDeck():
+    # A flush engine lid with a small raked gill at each rear corner.
     R_=axles[0]
-    y0,y1=R_-.55,R_+.12
-    xs=.4
-    grid('23 · Engine lid  /  vent field',seq(-xs,xs,N(16,4)),seq(y0,y1,N(12,3)),lambda x,y:topPoint(x,y,.002),DARK)
-    n=N(12,5)
-    for i in range(n):
-        yc=mix(y0+.03,y1-.03,i/(n-1))
-        grid('23 · Engine lid  /  louvre',seq(-xs+.012,xs-.012,N(12,3)),[(-.02,.003),(-.009,.009),(.014,.006),(.02,.003)],
-             lambda x,q:topPoint(x,yc+q[0],q[1]),PIANO)
-    if not lod:
-        edge=[(x,y0) for x in seq(-xs,xs,12)]+[(xs,y) for y in seq(y0,y1,10)[1:]]
-        edge+=[(x,y1) for x in seq(xs,-xs,12)[1:]]+[(-xs,y) for y in seq(y1,y0,10)[1:-1]]
-        tube('23 · Engine lid  /  vent surround',[topPoint(x,y,.003) for x,y in edge],.004,PIANO,6,True)
+    y0,y1,xs=R_-.6,R_+.12,.42
+    tube('23 · Engine lid  /  shut line',shutRing(y0,y1,xs,N(56,16)),.0026,DARK,5,True)
+    for s in (-1,1):
+        # u runs inboard to outboard, v rear to front; the gill rakes forward as it goes out.
+        def at(u,v,d):
+            return topPoint(s*mix(.2,.36,u),y0+.07+.12*v+.06*u,d)
+        grid('23 · Engine lid  /  gill recess',seq(0.,1.,N(8,2)),seq(0.,1.,N(6,2)),
+             lambda u,v:at(u,v,.0015),DARK,rev=s<0)
+        if lod:continue
+        for v in (.25,.5,.75):
+            grid('23 · Engine lid  /  gill fin',seq(.04,.96,8),[(-.03,.002),(0.,.007),(.03,.002)],
+                 lambda u,q:at(u,v+q[0],q[1]),PAINT,rev=s<0)
 
 
 def orbitaWing():
@@ -545,19 +558,22 @@ def velaHeadlamps():
 
 
 def velaTail():
+    # A separate pod at each corner: a blade along the top that turns down at the
+    # outer end, over a red lens with the stop lamp in it. Body colour between them.
     for s in (-1,1):
-        def panel(name,x0,x1,z0,z1,d,mat,n=12):
-            grid(name,seq(x0,x1,N(n,3)),[z0,z1],lambda x,z:endPoint(-1,s*x,z,d),mat,rev=s<0)
-        panel('21 · Tail lamp  /  carrier',.42,.84,.556,.638,.003,PIANO,18)
-        panel('21 · Tail lamp  /  upper bar',.46,.82,.612,.628,.009,LED,16)
-        panel('21 · Tail lamp  /  lower lens',.46,.82,.568,.6,.007,RUBY,16)
-        panel('21 · Tail lamp  /  stop bar',.5,.8,.578,.59,.0095,STOP,12)
-        panel('21 · Reversing lamp',.43,.455,.568,.628,.008,WHITE,2)
+        def panel(name,x0,x1,z0,z1,d,mat,n=12,m=1):
+            grid(name,seq(x0,x1,N(n,3)),seq(z0,z1,N(m,1)),lambda x,z:endPoint(-1,s*x,z,d),mat,rev=s<0)
+        panel('21 · Tail lamp  /  carrier',.48,.85,.596,.646,.003,PIANO,16)
+        panel('21 · Tail lamp  /  carrier',.79,.85,.53,.596,.003,PIANO,3,4)
+        panel('21 · Tail lamp  /  lens',.54,.826,.603,.624,.007,RUBY,14)
+        panel('21 · Tail lamp  /  corner lens',.8,.826,.54,.603,.007,RUBY,2,4)
+        panel('21 · Tail lamp  /  stop bar',.58,.78,.609,.619,.0095,STOP,10)
+        panel('21 · Tail lamp  /  upper blade',.54,.84,.628,.638,.009,LED,14)
+        panel('21 · Tail lamp  /  corner blade',.828,.84,.538,.628,.009,LED,1,4)
+        panel('21 · Reversing lamp',.495,.53,.603,.638,.008,WHITE,2)
         if lod:continue
-        grid('21 · Tail lamp  /  edge',[s*x for x in seq(.42,.84,16)],[(.637,.003),(.641,.006),(.645,.003)],
+        grid('21 · Tail lamp  /  edge',[s*x for x in seq(.48,.85,16)],[(.645,.003),(.649,.006),(.653,.003)],
              lambda x,q:endPoint(-1,x,q[0],q[1]),ALLOY,rev=s<0)
-    grid('22 · Rear grille',seq(-.42,.42,N(16,4)),[.556,.638],lambda x,z:endPoint(-1,x,z,.002),DARK)
-    honeycomb('22 · Rear grille  /  mesh',20,3,lambda u,v:endPoint(-1,mix(-.41,.41,u),mix(.56,.634,v),.005),ACCENT)
     raised=not lod
     legend('22 · Rear casting  /  Verona','VERONA',lambda x,z,d:endPoint(-1,x,z,.004+d),0,.735,.022,.04,.085,.005,ALLOY,raised=raised)
     legend('22 · Type designation  /  Vela','VELA',lambda x,z,d:endPoint(-1,x,z,.004+d),-.035,.5,.026,.033,.046,.0052,ALLOY,.3,raised)
@@ -581,15 +597,14 @@ def velaDiffuser():
 
 
 def velaDeck():
+    # A smooth engine cover with a low spine down its centre.
     R_=axles[0]
-    y0,y1=R_-.3,R_+.4
-    xs=.36
-    grid('23 · Engine cover  /  vent field',seq(-xs,xs,N(14,4)),seq(y0,y1,N(12,3)),lambda x,y:topPoint(x,y,.002),DARK)
-    n=N(9,4)
-    for i in range(n):
-        xc=mix(-xs+.03,xs-.03,i/(n-1))
-        grid('23 · Engine cover  /  slat',[(-.016,.003),(-.006,.01),(.006,.01),(.016,.003)],seq(y0+.015,y1-.015,N(14,3)),
-             lambda q,y:topPoint(xc+q[0],y,q[1]),PAINT)
+    y0,y1,xs=R_-.32,R_+.42,.38
+    tube('23 · Engine cover  /  shut line',shutRing(y0,y1,xs,N(52,16)),.0026,DARK,5,True)
+    a,b=y0+.05,y1-.05
+    rise=lambda y:smooth(0.,.1,min(y-a,b-y))
+    grid('23 · Engine cover  /  spine',[(-.05,0.),(-.02,.006),(.02,.006),(.05,0.)],seq(a,b,N(18,4)),
+         lambda q,y:topPoint(q[0],y,.0004+q[1]*rise(y)),PAINT)
 
 
 # ------------------------------------------------------------------ Raffica 85
