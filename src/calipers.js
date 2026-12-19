@@ -6,6 +6,9 @@ import * as T from 'three'
 export function prepareCalipers(data){
   if(data.lite||data.calipers)return data
   const {body,offset,radius,frontRadius,rear,front}=data
+  // An own body may set its front wheels on their own track, and its wider
+  // wheels may hold the caliper further from the hub plane.
+  const frontHub=data.local?.frontHub??offset,across=Math.max(.116,data.local?.wheel.tyreHalf??0)
   const {position,normal,finish}=body.attributes
   const p=position.array,f=finish.array,idx=body.index.array
   const cuts=[position.count]
@@ -15,7 +18,7 @@ export function prepareCalipers(data){
     if(m!==11 && m!==15 && m!==16 && m!==17)break
     const x=p[3*i],z=p[3*i+2]
     const y=p[3*i+1]-(z<0?frontRadius:radius),dz=z-(z<0?front:rear)
-    if(Math.abs(Math.abs(x)-offset)>.116 || y*y+dz*dz>.0635)break
+    if(Math.abs(Math.abs(x)-(z<0?frontHub:offset))>across || y*y+dz*dz>.0635)break
     const wheel=(z<0?2:0)+(x>0?1:0)
     if(wheel!==part){
       if(wheel!==part-1)return data
