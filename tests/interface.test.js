@@ -18,6 +18,7 @@ import {Trial} from '../src/trial.js'
 import {loadFunivia} from '../src/funivia.js'
 import {loadVillages} from '../src/villages.js'
 import {TextureLoader,Texture} from 'three'
+import {actions,defaultKeys} from '../src/keymap.js'
 
 const by=id=>document.getElementById(id)
 const {window,document}=parseHTML(await readFile(new URL('../index.html',import.meta.url),'utf8'))
@@ -239,6 +240,52 @@ test('Throttle, side looks and paused state never leak across a menu change',()=
   assert(a.menu.orbit.azimuth>.01&&a.menu.orbit.fov<38)
   key('KeyP')
   assert(!a.menu.page)
+})
+test('The Controls page changes keys, swaps clashes, keeps them after reloading and restores the defaults',async()=>{
+  const a=app(),m=a.menu,h=a.hud,s=a.state
+  key('Escape');await m.act('controls')
+  assert.equal(m.page,'controls')
+  assert.equal(document.querySelectorAll('.keyList .row').length,actions.length+1)
+  assert.equal(document.querySelector('[data-action="bind-throttle"] .end').textContent,'W↑')
+  await m.act('bind-throttle')
+  assert.equal(document.querySelector('[data-action="bind-throttle"] kbd.wait')?.dataset.slot,'0')
+  key('KeyI')
+  assert.deepEqual(a.prefs.keys.throttle,['KeyI','ArrowUp'])
+  assert(!m.capture)
+  m.slot=1;await m.act('bind-brake');key('KeyI')
+  assert.deepEqual(a.prefs.keys.brake,['KeyS','KeyI'])
+  assert.deepEqual(a.prefs.keys.throttle,['ArrowDown','ArrowUp'],'the clash takes the old key')
+  assert.match(by('overlay').querySelector('.keyNote').textContent,/Accelerate now uses ↓ and ↑/)
+  m.slot=0;await m.act('bind-recover')
+  key('Enter')
+  assert.deepEqual(a.prefs.keys.recover,['KeyR'],'Enter stays with the menus')
+  assert(m.capture)
+  key('KeyT')
+  assert.deepEqual(a.prefs.keys.recover,['KeyT'])
+  await m.act('bind-hand');key('Escape')
+  assert.equal(m.page,'controls','Esc cancels the wait before it leaves the page')
+  assert.deepEqual(a.prefs.keys.hand,['Space'])
+  m.highlight(actions.findIndex(([id])=>id==='lookLeft'),false);key('Delete')
+  assert.deepEqual(a.prefs.keys.lookLeft,[])
+  // A second Strada would take over the key listeners, so read the save.
+  assert.equal(JSON.parse(saved.get('strada-passo-sera-1')).keys.throttle.join(),'ArrowDown,ArrowUp')
+  key('Escape');key('Escape')
+  assert(!m.page)
+  key('KeyI');assert(a.input.read().brake&&!a.input.read().throttle)
+  key('KeyI','keyup')
+  key('KeyW');assert(!a.input.read().throttle,'W no longer accelerates')
+  key('KeyW','keyup')
+  key('KeyQ');assert(!a.input.read().look)
+  key('KeyQ','keyup')
+  s.engineDamage=.5;h.update(s,500,60)
+  assert.match(by('signal').getAttribute('aria-label'),/Press T to repair/)
+  key('KeyT');assert(s.engineDamage<.5,'the new key repairs')
+  key('Escape');await m.act('controls');await m.act('keysDefault')
+  assert.deepEqual(a.prefs.keys,defaultKeys)
+  key('Escape');key('Escape')
+  key('KeyW');assert(a.input.read().throttle)
+  key('KeyW','keyup')
+  assert.deepEqual(new Strada().prefs.keys,defaultKeys)
 })
 test('Time trial rules, leaving the trial and the finish menu remain functional',async()=>{
   const a=app(),s=a.state,m=a.menu

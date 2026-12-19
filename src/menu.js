@@ -13,6 +13,7 @@ import {cars} from './cars/index.js'
 import {designOptions,designFor,raceNumbers} from './livery.js'
 import {weatherNames} from './climate.js'
 import {tracks} from './audio.js'
+import {actions,assignable,assign,clearKey,freshKeys,keyLabel,keyName,keyNames,actionName,withKeys} from './keymap.js'
 const $=id=>document.getElementById(id)
 const row=(id,label,pic,right='')=>'<button class="row" data-action="'+id+'">'+(pic?.startsWith('#')?'<span class="ordinal">'+pic.slice(1)+'</span>':pic?icon(pic):'')+'<span>'+label+'</span>'+(right?'<span class="end">'+right+'</span>':'')+'</button>'
 const adjust=(id,label,right,pic)=>row(id,label,pic,icon('left',14)+right+icon('arrow',14))
@@ -79,6 +80,9 @@ export class Menu {
     this.app=app
     this.root=$('overlay')
     this.index=0;this.page='';this.history=[];this.group=0
+    // Controls page: the key slot chosen with left / right, and the action
+    // waiting for a new key.
+    this.slot=0;this.capture=null;this.keyNote=''
     this.root.addEventListener('input',e=>adjustVolume(this,e.target,false))
     this.root.addEventListener('change',e=>adjustVolume(this,e.target,true))
     this.root.addEventListener('keydown',e=>{
@@ -104,6 +108,8 @@ export class Menu {
         const end=button.querySelector('.end')
         const less=end?.firstElementChild?.contains(e.target)
         if(this.items?.includes(button))this.index=this.items.indexOf(button)
+        const slot=e.target.closest?.('[data-slot]')
+        if(slot)this.slot=Number(slot.dataset.slot)
         this.act(action,less?-1:1)
         button.blur()
       }
@@ -140,6 +146,7 @@ export class Menu {
     this.gesture.clear()
     this.page=page
     this.index=select
+    this.slot=0;this.capture=null;this.keyNote=''
     this.root.hidden=false
     $('hud').hidden=true
     const narrow=['pause','photo'].includes(page)
@@ -206,8 +213,8 @@ export class Menu {
       }
       footer=hints(['select','Select','Enter'],['resume','Resume','Esc'])
       if(matchMedia('(pointer:coarse)').matches){
-        const shortcuts=[['repairDrive','Repair','R']]
-        if(!event)shortcuts.unshift(['pilotDrive',s.autopilot?'Stop cruise':'Cruise','V'])
+        const shortcuts=[['repairDrive','Repair',keyName(p.keys,'recover')||'—']]
+        if(!event)shortcuts.unshift(['pilotDrive',s.autopilot?'Stop cruise':'Cruise',keyName(p.keys,'pilot')||'—'])
         footer=hints(...shortcuts)
       }
     }
@@ -222,8 +229,15 @@ export class Menu {
       footer=done?'':backHint
     }
     if(this.page==='controls'){
-      const keys=[['Accelerate',['W','↑']],['Brake / Reverse',['S','↓']],['Steer',['A','D','←','→']],['Handbrake',['Space']],['Paddles down / up',['Z','X']],['Recover & repair',['R']],['Camera',['C']],['Look left / right',['Q','E']],['Look back',['B']],['Cruise',['V']],['Photo mode',['P']],['Toggle HUD',['H']],['Sound / Next song',['M','N']],['Fullscreen',['F']],['Pause',['Esc']]]
-      body='<div class="stack">'+stats(keys.map(([name,keys])=>[name,keys.map(v=>'<kbd>'+v+'</kbd>').join('')]))+'<div class="detail">Controller · Left stick to steer. Triggers for throttle and brake. Right stick to look around or pull it down to look back. LB and RB shift in Paddles mode. A for the handbrake, Y for camera, X for recovery and Menu to pause. In Photo mode, press C to cycle through three exterior views and four cabin views. Use F and G or LB and RB for aperture and focus.</div></div>'
+      const wait=this.capture
+      const chips=id=>[0,1].map(i=>{
+        const code=p.keys[id][i],waiting=wait?.id===id&&wait.slot===i
+        return '<kbd data-slot="'+i+'"'+(waiting?' class="wait"':code?'':' class="empty"')+'>'+(waiting?'…':code?keyLabel(code):'—')+'</kbd>'
+      }).join('')
+      const note=this.keyNote||'Use ← and → to pick the first or second key. Enter changes it and Delete clears it.'
+      body='<div class="stack keyList" data-slot="'+this.slot+'">'+actions.map(([id,name])=>row('bind-'+id,name,'',chips(id))).join('')+
+        row('keysDefault','Restore default keys','restart')+'<p class="detail keyNote" role="status">'+note+'</p>'+
+        '<div class="detail">Esc pauses the game. In menus, the arrow keys, W A S D, Enter, Space and Esc always work. Controller · Left stick to steer. Triggers for throttle and brake. Right stick to look around or pull it down to look back. LB and RB shift in Paddles mode. A for the handbrake, Y for camera, X for recovery and Menu to pause. In Photo mode, press C to cycle through three exterior views and four cabin views. Use F and G or LB and RB for aperture and focus.</div></div>'
       if(matchMedia('(pointer:coarse)').matches){
         const sliding=p.steering===0
         body='<div class="stack touchGuide">'+
@@ -234,7 +248,8 @@ export class Menu {
           ['restart','Repair','Tap a damage warning to repair your car. You can also choose Repair from Pause.']].map(([pic,title,desc])=>
             '<div>'+icon(pic)+'<div><b>'+title+'</b><p>'+desc+'</p></div></div>').join('')+'</div>'
       }
-      footer=hints(['back','Back','Esc'])
+      footer=matchMedia('(pointer:coarse)').matches?hints(['back','Back','Esc']):
+        wait?hints(['back','Cancel','Esc']):hints(['select','Change','Enter'],['clearKey','Clear','Del'],['back','Back','Esc'])
     }
     if(this.page==='settings'){
       body=preferenceRows(this.app,labels,this.group)
@@ -351,7 +366,7 @@ export class Menu {
     if(this.page==='settings'){
       const [, ,help]=groups[this.group][1][i]
       const text=this.root.querySelector('.optionHelp')
-      if(text)text.textContent=help
+      if(text)text.textContent=withKeys(help,this.app.prefs.keys)
     }
     if(scroll&&this.page!=='splits')this.items[i].scrollIntoView({block:'nearest'})
   }
@@ -367,17 +382,24 @@ export class Menu {
       if(box)box.scrollTop+=step*64
     }else this.highlight(this.index+step)
   }
-  key(code){
+  key(code,pad=false){
+    if(this.capture){
+      if(code==='Escape')this.act('back')
+      else if(!pad)this.bindKey(code)
+      return
+    }
+    if(this.page==='controls'&&!pad&&(code==='Delete'||code==='Backspace')){this.act('clearKey');return}
+    const bound=pad?'':this.app.input.map.get(code)
     if(this.page==='settings'&&(code==='KeyQ'||code==='KeyE')){
       this.act('tab-'+((this.group+groups.length+(code==='KeyQ'?-1:1))%groups.length))
       return
     }
-    if(code==='Escape'||code==='KeyP'&&this.page==='photo'){this.act('back');return}
+    if(code==='Escape'||this.page==='photo'&&(code==='KeyP'||bound==='photo')){this.act('back');return}
     if(this.page==='photo'&&(code==='KeyF'||code==='KeyG')){
       this.act(code==='KeyF'?'aperture':'focus');return
     }
     if(code==='KeyC'&&['photo','garage','workshop'].includes(this.page)){this.act('front');return}
-    if(code==='KeyW'&&this.page==='pause'){this.act('resume');return}
+    if(this.page==='pause'&&(code==='KeyW'||bound==='throttle'&&!code.startsWith('Arrow'))){this.act('resume');return}
     if(code==='ArrowDown'||code==='KeyS')this.move(1)
     if(code==='ArrowUp'||code==='KeyW')this.move(-1)
     if(code==='ArrowLeft'||code==='KeyA')this.act('decrease')
@@ -385,6 +407,36 @@ export class Menu {
     if(code==='Enter'||code==='Space')this.act(this.page==='photo'?'download':'select')
     if(this.page==='photo'&&(code==='Equal'||code==='NumpadAdd'))this.zoom(-2)
     if(this.page==='photo'&&(code==='Minus'||code==='NumpadSubtract'))this.zoom(2)
+  }
+  // The key pressed while the Controls page waits for one.
+  bindKey(code){
+    const p=this.app.prefs,{id,slot}=this.capture,name=actionName(id)
+    if(code==='Delete'||code==='Backspace'){this.clearSlot(id,slot);return}
+    if(!assignable(code)){
+      this.keyNote=keyLabel(code)+' is kept for the menus. Press another key for '+name+', or Esc to cancel.'
+      this.build();return
+    }
+    const {keys,moved}=assign(p.keys,id,slot,code)
+    this.capture=null
+    this.keyNote=name+' now uses '+keyNames(keys,id)+'.'+(moved?' '+actionName(moved)+(keys[moved].length?' now uses '+keyNames(keys,moved)+'.':' has no key now.'):'')
+    this.setKeys(keys)
+  }
+  clearSlot(id,slot){
+    const p=this.app.prefs
+    this.capture=null
+    if(!p.keys[id]?.[slot]){this.keyNote='';this.build();return}
+    const keys=clearKey(p.keys,id,slot)
+    this.keyNote=actionName(id)+(keys[id].length?' now uses '+keyNames(keys,id)+'.':' has no key now.')
+    this.setKeys(keys)
+  }
+  setKeys(keys){
+    const app=this.app
+    app.prefs.keys=keys
+    app.input.rebind()
+    app.hud.updatePrefs(app.prefs)
+    app.save()
+    app.audio.cue('confirm')
+    this.build()
   }
   async act(name,step=1){
     const app=this.app,p=app.prefs,s=app.state
@@ -418,6 +470,11 @@ export class Menu {
       }else if(this.page==='lobby'&&['duo-car','duo-sector'].includes(this.items[this.index]?.dataset.action))this.act('select',right?1:-1)
       else if(this.page==='settings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
       else if(this.page==='trial')this.act('set-rival',right?1:-1)
+      else if(this.page==='controls'){
+        this.slot=right?1:0
+        this.root.querySelector('.keyList')?.setAttribute('data-slot',String(this.slot))
+        app.audio.cue('tap')
+      }
       else if(this.page==='race')this.act('set-difficulty',right?1:-1)
       return
     }
@@ -425,6 +482,26 @@ export class Menu {
       this.close()
       app.action(name==='repairDrive'?'recover':'pilot')
       return
+    }
+    if(this.page==='controls'){
+      const id=name.startsWith('bind-')?name.slice(5):name==='clearKey'?this.items[this.index]?.dataset.action.slice(5):''
+      if(this.capture&&(name==='back'||name==='resume')){
+        this.capture=null;this.keyNote='';app.audio.cue('back');this.build();return
+      }
+      if(name.startsWith('bind-')&&p.keys[id]){
+        this.capture={id,slot:Math.min(this.slot,p.keys[id].length)}
+        this.keyNote='Press a key for '+actionName(id)+'. Esc cancels and Delete clears.'
+        app.audio.cue('tap');this.build();return
+      }
+      if(name==='clearKey'){
+        if(this.capture)this.clearSlot(this.capture.id,this.capture.slot)
+        else if(p.keys[id]?.[this.slot])this.clearSlot(id,this.slot)
+        return
+      }
+      if(name==='keysDefault'){
+        this.capture=null;this.keyNote='Default keys restored.'
+        this.setKeys(freshKeys());return
+      }
     }
     if(name==='back'||name==='resume'){
       app.audio.cue('back')

@@ -63,6 +63,12 @@ Needs: Node 24, a browser with WebGL 2 (Chrome or Edge), and `local-assets/` as 
 **Ghost and time trial:**
 - [ ] A time trial saves a ghost, and the ghost replays as the same local car.
 
+**Controls** (pause menu → Controls), in both the private and the public version:
+- [ ] Select an action, press a new key: the row shows it and driving uses it.
+- [ ] A key another action uses swaps over, and the note under the list says what changed.
+- [ ] Delete clears a key, Esc cancels a change, and **Restore default keys** puts them all back.
+- [ ] Changed keys are kept after a reload, and the loading screen and repair hint name them.
+
 **Production build** (optional):
 - [ ] `npm run build`, then `npm run preview`: the Verona cars, and no requests to `local-assets/`.
 - [ ] `npm run portable`: the single file in `play/` runs with the Verona cars.

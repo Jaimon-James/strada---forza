@@ -15,6 +15,7 @@ import {Drive,TICK} from './drive.js'
 import {lineup,colours,paint,ownPaint,paintChoices} from './motor.js'
 import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
+import {freshKeys,savedKeys} from './keymap.js'
 import {HUD} from './hud.js'
 import {Menu} from './menu.js'
 import {Duo} from './duo.js'
@@ -42,7 +43,7 @@ function settings(){
   const p={
     sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
-    muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
+    muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor()),keys:freshKeys()
   }
   if(staging)return p
   let data
@@ -59,6 +60,7 @@ function settings(){
   }
   p.paints=p.paints.map((col,i)=>normalizedPaint(colours,col,data.paints?.[i]))
   p.designs=lineup.map((_,i)=>designFor(data.designs?.[i]))
+  p.keys=savedKeys(data.keys)
   if(data.ownPaints&&typeof data.ownPaints==='object'){
     p.ownPaints=Object.fromEntries(Object.entries(data.ownPaints).filter(([k,v])=>k.length<40&&Number.isInteger(v)&&v>=0&&v<64))
   }

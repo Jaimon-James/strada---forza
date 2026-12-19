@@ -1,17 +1,12 @@
 import {clamp} from './route.js'
 import {TouchDeck} from './touch.js'
 import {Feedback} from './feedback.js'
+import {defaultKeys,held,keyActions,assignable,readLayout,labelKeys} from './keymap.js'
 
-const commands={
-  Escape:'pause',KeyP:'photo',KeyH:'hud',KeyC:'camera',KeyV:'pilot',
-  KeyM:'sound',KeyN:'next',KeyF:'full',KeyR:'recover',KeyX:'upshift',KeyZ:'downshift'
-}
-const directions={
-  ArrowLeft:'left',ArrowRight:'right',ArrowUp:'throttle',ArrowDown:'brake',
-  KeyW:'throttle',KeyS:'brake',KeyA:'left',KeyD:'right',Space:'hand',
-  KeyQ:'lookLeft',KeyE:'lookRight',KeyB:'back'
-}
-const menuKeys=new Set(['KeyG','Enter','Equal','Minus','NumpadAdd','NumpadSubtract'])
+// Keyboard keys follow prefs.keys (set on the Controls page). The menus keep
+// fixed keys, and the controller keeps its buttons whatever the keyboard uses.
+const padActions=keyActions(defaultKeys)
+const menuKeys=new Set(['Escape','Enter','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyF','KeyG','KeyP','Equal','Minus','NumpadAdd','NumpadSubtract'])
 const padButtons=['Space','Escape','KeyR','KeyC',null,null,null,null,'KeyP','Escape','KeyV',null,'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
 const deadZone=x=>Math.sign(x)*clamp((Math.abs(x)-.098)/.902,0,1)
 export class Input {
@@ -25,19 +20,26 @@ export class Input {
     this.readPads=true
     this.controller=false
     this.values={turn:0,throttle:0,brake:0,hand:0,look:0,back:0}
+    this.rebind()
+    readLayout(()=>{
+      labelKeys(document.querySelector('.boarding'),app.prefs.keys)
+      if(app.menu?.page==='controls')app.menu.build()
+    })
     const unlock=()=>app.audio.start()
     addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey||!app.ready||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
       this.controller=false
-      const code=e.code
-      if(!(directions[code]||commands[code]||menuKeys.has(code)&&app.menu.page))return
+      const code=e.code,action=code==='Escape'?'pause':this.map.get(code)
+      // While the Controls page waits for a key, any key it can assign reaches it.
+      const choosing=app.menu.page==='controls'&&(code==='Delete'||code==='Backspace'||app.menu.capture&&assignable(code))
+      if(!(action||app.menu.page&&(menuKeys.has(code)||choosing)))return
       e.preventDefault()
       if(!e.repeat)unlock()
       if(app.menu.page){
         if(!e.repeat||code.startsWith('Arrow'))app.menu.key(code)
-      }else if(directions[code]){
+      }else if(held.has(action)){
         this.keys.add(code)
-      }else if(!e.repeat)app.action(commands[code])
+      }else if(!e.repeat)app.action(action)
     })
     addEventListener('keyup',e=>this.keys.delete(e.code))
     addEventListener('pointerdown',e=>{
@@ -56,6 +58,10 @@ export class Input {
     addEventListener('gamepaddisconnected',()=>{this.pad=null;this.pressed=[];this.feedback.attach(null)})
     addEventListener('blur',()=>this.clear())
     addEventListener('contextmenu',e=>{if(e.target.closest?.('#touch'))e.preventDefault()})
+  }
+  rebind(){
+    this.map=keyActions(this.app.prefs.keys??defaultKeys)
+    this.keys.clear()
   }
   clear(){
     this.feedback.stop()
@@ -92,8 +98,9 @@ export class Input {
             app.prefs.gearbox&&!app.menu.page&&i===5?'KeyX':padButtons[i]
           if(!app.audio.ac)app.audio.start()
           if(code){
-            if(app.menu.page)app.menu.key(code)
-            else if(commands[code]&&i!==1)app.action(commands[code])
+            const action=code==='Escape'?'pause':padActions.get(code)
+            if(app.menu.page)app.menu.key(code,true)
+            else if(action&&!held.has(action)&&i!==1)app.action(action)
           }
         }
         this.pressed[i]=active
@@ -110,7 +117,7 @@ export class Input {
       break
     }
     this.feedback.attach(app.prefs.vibration&&this.controller&&!app.menu.page?this.pad:null)
-    for(const code of this.keys)apply(directions[code])
+    for(const code of this.keys)apply(this.map.get(code))
     this.deck.read(v)
     v.turn=clamp(v.turn,-1,1)
     v.look=clamp(v.look,-1,1)

@@ -28,6 +28,8 @@ Press **W** to set off. Browser audio starts with an input. Press **Esc** for **
 | P | Open or close Photo mode |
 | Esc | Pause or go back |
 
+These are the default keys. To change one, open **Controls** from the pause menu, select an action and press the new key. Each action can have two keys: use ← and → to pick which one, and Delete to clear it. A key that another action already uses swaps over to it, and **Restore default keys** puts them all back. The choice is saved with your other settings. Esc, the menu keys and the controller buttons stay as they are.
+
 A standard gamepad uses the left stick for steering, triggers for braking and acceleration, the right stick for looking around, the bottom face button for the handbrake and the top face button for the camera. The two bumpers shift gears with Paddles enabled. On a touch screen, drag the steering wheel horizontally while pressing the accelerator with the other thumb. You can slide from the accelerator onto the brake without lifting. **Settings → Touch** switches between thumb steering and two buttons, swaps the pedal side and adjusts steering travel, size and visibility. Landscape orientation leaves more room for the road.
 
 **Photo mode** freezes the simulation. Use C for the chase, three-quarter, nose, driver, passenger, steering-wheel and centre-console cameras. Drag to reframe. Use the wheel or plus and minus to zoom. F changes aperture and G sets the focus target. Press Enter or choose **Save photo** to export a PNG.

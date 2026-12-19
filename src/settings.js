@@ -25,7 +25,7 @@ export const groups=[
     ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']
   ]],
   ['View',[
-    ['camera','Camera','Choose where to sit. Cycle cameras while driving with C.'],
+    ['camera','Camera','Choose where to sit. Cycle cameras while driving with {camera}.'],
     ['hands','Driver gloves','Show the driver’s hands in the cockpit.'],
     ['sky','Lighting','Journey changes the sun as you drive the route.'],
     ['weather','Weather','Rain changes visibility, track temperature and tyre grip.'],
@@ -36,7 +36,7 @@ export const groups=[
     ['muted','Sound','Mute or restore the entire mix.'],
     ['sfx','Engine & road','Adjust the engine, traffic, weather and impact sounds.'],
     ['music','Music','Set the volume of the in-car soundtrack.'],
-    ['track','Track','Press N while driving to switch tracks.']
+    ['track','Track','Press {next} while driving to switch tracks.']
   ]],
   ['Touch',[
     ['steering','Steering','Slide to steer precisely, or hold the left and right buttons.'],

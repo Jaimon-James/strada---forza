@@ -6,6 +6,7 @@ import {timeToRepair} from './incident.js'
 import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr} from './route.js'
 import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
 import {compass} from './navigation.js'
+import {keyName} from './keymap.js'
 export {dial}
 const $=id=>document.getElementById(id)
 const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
@@ -77,6 +78,7 @@ export class HUD{
     this.redline=7850
     this.showTime=0;this.nextMap=0
     this.announce=''
+    this.repairKey='R'
     this.isTouch=matchMedia('(pointer:coarse)')
     this.wideCabin=matchMedia('(min-aspect-ratio:4/3)')
     this.mapFrame=hud.querySelector('.navigator')
@@ -94,6 +96,7 @@ export class HUD{
     this.root.classList.toggle('compact',this.compact)
     this.root.querySelector('.instruments').hidden=p.camera===4
     this.dialVisible=p.camera!==4
+    this.repairKey=keyName(p.keys,'recover')
     this.nextMap=0
   }
   peer(value){
@@ -191,7 +194,7 @@ export class HUD{
     let mask=s.ride?.burstMask||0
     if(note)for(let i=0;i<4;i++)if(s.tyreDamage?.[i]>.38||s.ride?.wheels[i]?.pressure<.81)mask|=1<<i
     const burst=s.ride?.burstMask||0
-    const key=note?note+','+mask+','+burst+','+touch:''
+    const key=note?note+','+mask+','+burst+','+touch+','+this.repairKey:''
     if(key!==this.announce){
       this.announce=key
       const el=$('signal')
@@ -200,7 +203,7 @@ export class HUD{
       if(!note){el.textContent='';el.removeAttribute('aria-label');return}
       // Only fixed HUD copy and locally computed numerical values are drawn.
       const mark=mask?axleDiagram(mask,burst):icon(this.hot&&!repair?'brake':'car',22)
-      const hint=touch?'Tap to repair':'Press R to repair'
+      const hint=touch?'Tap to repair':this.repairKey?'Press '+this.repairKey+' to repair':'Set a repair key in Controls'
       el.setAttribute('aria-label',note+(repair?'. '+hint:''))
       el.classList.toggle('severe',!!burst||s.wrecked)
       el.innerHTML=mark+'<span><b>'+note+'</b>'+(repair?'<small>'+hint+'</small>':'')+'</span>'
