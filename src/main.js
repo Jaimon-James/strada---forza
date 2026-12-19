@@ -12,7 +12,7 @@ import {Trial} from './trial.js'
 import {climate} from './climate.js'
 import {Renderer} from './renderer.js'
 import {Drive,TICK} from './drive.js'
-import {lineup,colours,paint} from './motor.js'
+import {lineup,colours,paint,ownPaint,paintChoices} from './motor.js'
 import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
 import {HUD} from './hud.js'
@@ -25,6 +25,19 @@ const staging=params.get('test')==='1'
 const canvas=document.getElementById('world')
 const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
+// A slot with its own body (dev only, motor.js ownPaint) keeps its paint
+// apart from the Verona car's: the save stores it under ownPaints by design,
+// and paints[] keeps the Verona choice, so ?verona finds its colours as left.
+let veronaPaints=lineup.map((c,i)=>ownPaint[i]?.verona??c.tint)
+function stored(p){
+  if(!ownPaint.some(Boolean))return p
+  const out={...p,paints:[...p.paints],ownPaints:{...p.ownPaints}}
+  for(const [i,own] of ownPaint.entries())if(own){
+    out.ownPaints[own.design]=p.paints[i]
+    out.paints[i]=veronaPaints[i]
+  }
+  return out
+}
 function settings(){
   const p={
     sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -46,6 +59,15 @@ function settings(){
   }
   p.paints=p.paints.map((col,i)=>normalizedPaint(colours,col,data.paints?.[i]))
   p.designs=lineup.map((_,i)=>designFor(data.designs?.[i]))
+  if(data.ownPaints&&typeof data.ownPaints==='object'){
+    p.ownPaints=Object.fromEntries(Object.entries(data.ownPaints).filter(([k,v])=>k.length<40&&Number.isInteger(v)&&v>=0&&v<64))
+  }
+  for(const [i,own] of ownPaint.entries())if(own){
+    const verona=data.paints?.[i]
+    veronaPaints[i]=Number.isInteger(verona)&&verona>=0&&verona<own.index&&!ownPaint.some(o=>o?.index===verona)?verona:own.verona
+    const saved=p.ownPaints?.[own.design]
+    p.paints[i]=paintChoices(i).includes(saved)?saved:own.index
+  }
   return p
 }
 function fatal(e){
@@ -167,7 +189,7 @@ export class Strada {
     window.show()
   }
   save(){
-    if(!staging)try{localStorage.setItem(saveKey,JSON.stringify(this.prefs))}catch{}
+    if(!staging)try{localStorage.setItem(saveKey,JSON.stringify(stored(this.prefs)))}catch{}
   }
   invalidate(){this.dirty=true}
   clearInput(){this.pacer.reset();this.input.clear();this.state.request=0;this.step=0;this.last=0;this.resetStats()}

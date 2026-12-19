@@ -38,6 +38,8 @@ const near=(a,b,tol,what)=>assert.ok(abs(a-b)<tol,`${what}: ${a} differs from ${
 
 test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>{
   for(const {spec,info,full,lite} of models){
+    assert.match(info.paint?.hex??'',/^#[0-9a-f]{6}$/,info.design+' carries its design colour')
+    assert.ok(typeof info.paint.name==='string'&&info.paint.name.length<24,info.design+' names its colour')
     for(const data of [full,lite]){
       const what=`${info.design}${data.lite?' lite':''}`
       assert.ok(data.local===info,what+' carries its sidecar')

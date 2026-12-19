@@ -19,6 +19,42 @@ export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],
   ['Porcelain','#d6d3cc'],['Midnight','#15191f'],['Riviera','#184e8a'],['Barolo','#6f1223'],
 ]
+// Dev only (src/cars/local.js): an own body brings its design colour. It joins
+// the palette after Strada's eight, is offered only on that car, and becomes
+// the slot's default. `verona` keeps the slot's own default for saving.
+const shared=colours.length
+export const ownPaint=bodies.map((b,slot)=>{
+  const c=b?.info.paint
+  if(!c)return undefined
+  const own={design:b.info.design,index:colours.push([c.name,c.hex])-1,verona:lineup[slot].tint}
+  lineup[slot].tint=own.index
+  return own
+})
+export function paintChoices(id){
+  const list=Array.from({length:shared},(_,i)=>i)
+  if(ownPaint[id])list.push(ownPaint[id].index)
+  return list
+}
+export function nextPaint(id,current,step){
+  const list=paintChoices(id),at=Math.max(0,list.indexOf(current))
+  return list[(at+step+list.length)%list.length]
+}
+// A partner's game accepts only Strada's eight, so send the closest of them.
+export function sharedPaint(i){
+  return i<shared?i:nearestPaint(colours[i][1],colours.slice(0,shared))
+}
+export function nearestPaint(hex,palette){
+  const rgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16))
+  const [r,g,b]=rgb(hex)
+  let best=0,distance=Infinity
+  for(const [i,[,other]] of palette.entries()){
+    const [r2,g2,b2]=rgb(other)
+    // Weighted RGB distance; close enough to pick a named swatch.
+    const d=2*(r-r2)**2+4*(g-g2)**2+3*(b-b2)**2
+    if(d<distance){distance=d;best=i}
+  }
+  return best
+}
 export function paint(p){
   const rgb=typeof p==='string'?p:colours[p][1]
   return new T.Color(rgb).convertLinearToSRGB()
