@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "local": "node tools/local-check.mjs && vite --host 127.0.0.1 --open",
     "build": "vite build --base=./",
     "portable": "npm run build && node tools/portable.mjs",
     "preview": "vite preview --host 127.0.0.1",
