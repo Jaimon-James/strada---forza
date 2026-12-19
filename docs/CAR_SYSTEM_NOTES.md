@@ -1,6 +1,6 @@
 # Strada car system notes
 
-Phase 1 of the Forza Horizon 2 car port. The three Verona cars keep their slots, garage places, cockpits and engine-sound characters. Each slot gets one Forza car's name, specs and handling, and later its body:
+Phase 1 of the Forza Horizon 2 car port. The three Verona cars keep their slots, garage places, cockpits and engine-sound characters. Each slot gets one Forza car's name, specs and handling. From Phase 4 it also gets a new body: an original Verona design built to that car's package, not a copy of the car (§7, Phase 4):
 
 | Slot (numeric id) | Verona car today | Forza car (MediaName) | Shown as |
 | --- | --- | --- | --- |
@@ -719,7 +719,7 @@ Risks:
 - Lost badge and grille detail
 - Load time for large models
 
-**Phase 4 status (stopped at step 1).**
+**Phase 4, step 1: no converter.**
 
 Nothing that converts `.modelbin` is installed. I found no Blender, no ForzaTools and no .NET runtime in the usual install folders or on `PATH`.
 
@@ -729,6 +729,72 @@ Nenkai's ForzaTools (https://github.com/Nenkai/ForzaTools, MIT) has a library th
 - calls its one model tool, an FH4 → FH5 converter, unfinished.
 
 So no tool known to me turns these models into a format Blender opens. The scaled Verona placeholders (step 3) wait for your choice.
+
+**Phase 4 status (done, with your option 3).**
+
+You chose new bodies in Strada's own style instead of scaled Verona bodies or converted game meshes. So nothing is read from the `.modelbin` files. Each slot gets an **original Verona design with its own name**, built by the same Blender generator as the Verona cars:
+
+| Slot | Body | Paint in the packet | Plate |
+|---|---|---|---|
+| 0 | Orbita GT | Quartz blue | VR 230 OG |
+| 1 | Vela 8 | Sunset orange | VR 517 VL |
+| 2 | Raffica 85 | Alpine white | VR 385 RF |
+
+Each body has its own shape, lamp graphics, intakes, wheels, badges and plate. Only the *package* comes from your local spec: length, width, height, axle positions, track widths and tyre sizes. They are not replicas: no makers' badges, and no copied signature styling. The display names that the garage shows come from your private `local-assets` spec, as in Phase 3.
+
+The production build is unchanged. It has no own bodies and still ships the three Verona cars.
+
+**Pipeline.**
+
+```
+blender -b --factory-startup --python art/coachwork.py -- 3 4 5      # all three designs
+node tools/forza-to-strada.mjs                                       # picks up each body.json
+```
+
+- `art/coachwork.py` gained small hooks: `pick(key, verona)` returns a design's own value when one is loaded, and otherwise the Verona value. With no design loaded, every Verona packet builds byte for byte as before (checked after each hook).
+- Ids 3–5 load `art/coachwork_local.py`. It reads `local-assets/cars/index.json` and each `spec.json`, derives the package, and builds one design per slot. It writes `local-assets/cars/<id>/body.car`, `body-lite.car` and `body.json`. It refuses to run without `local-assets/`, and it never writes into `public/`.
+- `tools/forza-to-strada.mjs` (`applyBody`) sets `model.body`, the axle positions, the hub offset, the nose, the tail and the width from `body.json`. So the spec, the sidecar and the packet agree.
+
+**`body.json` (sidecar).** It carries what a Verona packet leaves to per-slot tables in the code:
+
+| Field | Meaning |
+|---|---|
+| `design` | body name |
+| `hubOffset`, `frontHub` | rear and front half-track. The packet stores one hub, so the front comes from here. |
+| `rearAxle`, `frontAxle`, `nose`, `tail`, `halfWidth`, `height` | package in the car frame (m) |
+| `wheel` | `rim`, `tyreHalf`, `frontWidthScale` (front tyre width ÷ rear) |
+| `cabin` | `rail` and `rake` planes for the glass and cabin shader, measured from the glasshouse |
+| `housing` | mirror housing box for the damage trim |
+| `cockpitDrop` | how far the slot's Verona cockpit moves down to fit under the lower roof |
+
+**Runtime (dev only).**
+- `src/cars/local.js` fetches the sidecar for a car with `model.body`, and fills `bodies[slot]` in `src/cars/index.js`.
+- `motor.js`:
+  - loads the own packet.
+  - places the front wheels at `frontHub` and scales their width.
+  - uses the own cabin planes.
+  - forces the Plain livery, because the Verona livery masks follow the Verona panels.
+- The slot keeps its cockpit, instruments, engine sound and spoke count. `cockpit.js` lowers the interior by `cockpitDrop`.
+- Switched off for own bodies, because they are Verona-shape specific:
+  - lamp covers (`lamp-glass.js`)
+  - the Corsa's active wing (`aero.js`). The Orbita has a fixed wing in its mesh.
+- Damage reads the own mirror housing. `rolling.js` and `torn-tread.js` take the rim and tyre width from the sidecar.
+
+**Budget.** Strada has no per-car triangle budget in `fidelity.js`: its presets set resolution, shadows and draw distance. So each body is compared with the Verona packet it replaces:
+
+| Slot | Full body triangles (Verona → own) | Lite body triangles (Verona → own) |
+|---|---|---|
+| 0 | 114,140 → 77,570 (68 %) | 7,310 → 6,746 (92 %) |
+| 1 | 122,582 → 69,684 (57 %) | 7,961 → 6,168 (77 %) |
+| 2 | 121,576 → 67,462 (55 %) | 8,906 → 6,198 (70 %) |
+
+The wheel masters stay the same size. Draw calls are the same or one fewer, because there is no lamp-cover mesh. No decimation is needed.
+
+**Tests.** `tests/local-bodies.test.js` skips itself without `local-assets/`. It checks four things for each own body:
+- the packet, spec and sidecar agree, and fit the car frame.
+- every tyre sits inside the body and clear of its arch.
+- lamps and plates sit where the car shader lights them: headlamps, running lamps, brake lamps, tail lamps, reversing lamps and both plates.
+- the tyre shoulders stay inside the fenders under hard braking and full lock in both directions. This uses the same fender gauge as `wishbone.test.js`, now shared in `tests/fender-gauge.js`.
 
 ### Phase 5: map sections, design only
 
@@ -756,13 +822,13 @@ Each item includes the smallest change I propose.
     - `spacing` must change to eight cylinders. The inline per-id constants in `sonic-power.js` stay with the slot.
     - The crank type is not in the database, so both Ferraris are assumed to be flat-plane.
 11. **Ghosts and private drives.** The slots keep their ids, so these keep working. But a dev player driving a Forza spec could meet a production player, and ghost times would mix two kinds of physics. **Decided:** the Forza cars replace the slots everywhere. Ghosts are saved and raced as the Forza cars, and private drives use the Forza specs. A production build still has the Verona cars, so a production player in the same private drive drives a Verona car. Each player simulates their own car, so this works, but it is not a like-for-like race.
-12. **The Corsa's active rear wing and AWD** do not apply to the 911. Its spec turns the wing physics off and sets RWD. The Verona body still shows the wing until Phase 4.
-13. **"Mirror the single wheel to all four corners"** (brief, Phase 4). Two of the cars have rear tyres much wider than the front. Proposal: a per-axle width scale in `motor.js`. The one car with a rear wheel model uses that model.
+12. **The Corsa's active rear wing and AWD** do not apply to the 911. Its spec turns the wing physics off and sets RWD. With its own body (Phase 4) the moving wing is gone, and the Orbita GT has a fixed wing in its mesh.
+13. **"Mirror the single wheel to all four corners"** (brief, Phase 4). Two of the cars have rear tyres much wider than the front. **Done:** each own body builds one wheel master at the rear size. `motor.js` scales the front pair by the sidecar's `frontWidthScale` and places it at `frontHub`.
 14. **"`__SLOD` versions for lower presets."** They exist only for a few hidden parts, so the low-detail body has to be a decimated copy.
-15. **Seat camera from `Locators.xml`** while reusing the Verona cockpits. Moving only the eye would misplace it inside the Verona interior. Proposal: from Phase 4, move the interior and the eye together to the seat locator. In Phase 3 the eye stays where it is.
+15. **Seat camera from `Locators.xml`** while reusing the Verona cockpits. Moving only the eye would misplace it inside the Verona interior. **Phase 4:** the own bodies are built around each slot's cockpit, so the eye stays in the Verona seat. Where the own roof is lower than the Verona roof, the cockpit and eye move down together by `cockpitDrop`. The car is hidden in cockpit view, so the two never overlap on screen.
 16. **Database reference figures.** You chose real-world figures. The database's own "real-world" times are for 0–60 mph and 0–100 mph, and its top speeds for two of the cars are well above the manufacturer figures. They are shown only for comparison.
 17. **`export_fh2_specs.py`** is not in the workspace. The converter reads the database directly, as you decided.
-18. **Doors and mirrors in a shared folder.** One car's doors, handles and mirrors are in `forza/cars/_library/`, not in its own zip. The Phase 4 conversion must include them.
+18. **Doors and mirrors in a shared folder.** One car's doors, handles and mirrors are in `forza/cars/_library/`, not in its own zip. With option 3 no game mesh is used, so this no longer matters.
 19. **The bench road.** I had planned a Node module hook to replace `route.js`. A short `benchRoad(curvature)` in `route.js` does the same with less machinery. The game never calls it, and `benchRoad(null)` rebuilds the real route, which a test checks.
 20. **"Within about 10 %" against "still feel like Strada".** Strada's tyre friction is about 1.5 times a real road tyre's. The converted 911 launches at a steady 1.17 g on its rear axle alone, and the Verona cars hold 1.26–1.87 g on the 100 m circle.
     - **With the grip mean kept at the Verona level** (§6.5, today), the cars feel like Strada cars. But launches are 9–30 % quicker than the published figures, braking is 17–36 % shorter and cornering grip is far higher.
@@ -771,4 +837,12 @@ Each item includes the smallest change I propose.
     No single grip factor meets both aims. **Decided (option a):** keep Strada's grip and tune only acceleration. Braking and cornering stay at Strada's level, and the differences between the three cars come from Forza.
 21. **The 288 GTO's 0–200 km/h reference** (15 s) comes from a secondary source. FastestLaps lists 13.0 s. A 1985 Auto Motor und Sport test, reported second-hand, measured 0–100 mph in 10.2 s, which fits about 15 s. Strada has no turbo lag after a shift, and no period tyres or gearbox, so with its power and weight it reaches 200 km/h sooner.
 22. **Braking and cornering references.** For the 911 and the 288 GTO I found no published 100–0 km/h test of the exact car, and for none of the three a skidpad figure. The game's figures stand in for these (60–0 mph scaled to 100 km/h, and lateral g at 60 mph) and are marked "game" in the bench.
-23. **Photo-mode captions** in `plates.js` still name the Verona cars. They caption photos of the Verona bodies, so they change with the bodies in Phase 4.
+23. **Photo-mode captions** in `plates.js` name the Verona cars. They caption the bundled sample photos, which show the Verona bodies, so they stay as they are.
+24. **Body width against the real width.** The game track, plus room for the tyre sidewall and for the steered front wheel, is sometimes wider than the published body width. Each own body is built to whichever is wider, so the tyres stay inside the fenders. One design comes out a few centimetres wider than its spec. Taken from the build, this is the width that the spec, collisions and the garage use.
+25. **One hub in the STR1 packet.** The packet format has one hub offset, used for all four wheels. Rather than change the format the Verona packets share, the front half-track and tyre width scale travel in the sidecar.
+26. **Verona-only shortcuts that switch off for own bodies:**
+    - Distant-car impostors (`coach-lod.js`) check a hash of the Verona packet. They don't match an own body, so the full model draws instead.
+    - Crash debris (`crash-bodies.js`) uses the slot's Verona hull. It is close in size, but not exact.
+    - Liveries follow the Verona panel layout, so own bodies show Plain paint. The paint colour picker still works.
+
+    Each could move into the sidecar later if needed.
