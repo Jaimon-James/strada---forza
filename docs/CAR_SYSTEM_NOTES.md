@@ -810,6 +810,8 @@ No code.
 - sections keep Strada's two-lane cross-section in version 1.
 - surface grip is a ratio to asphalt taken from `surfaceTypes.xml`, so Phase 3's asphalt grip is unchanged.
 
+On 2026-12-19 you chose to leave map sections out of the final version, so none of the plan is implemented. How to test the final version: [`docs/TESTING_THE_PORT.md`](TESTING_THE_PORT.md).
+
 ## 8. Where the brief and the code disagree
 
 Each item includes the smallest change I propose.
@@ -858,3 +860,9 @@ Each item includes the smallest change I propose.
     In a production build there are no own bodies, and the palette and picker are unchanged (`tests/paints.test.js`).
 
     Each could move into the sidecar later if needed.
+
+28. **Own rears kept clear of real cars.** The bodies are original designs, so no own body may carry a maker's signature rear. In the final check, two rears read too close to one: a full-width lamp band with the brand lettered in it, and a slatted or louvred engine cover. Both are replaced in `art/coachwork_local.py`:
+    - The Orbita GT has a wedge-shaped cluster at each corner (blades that step outboard as they drop) and a flush engine lid with a small gill at each rear corner.
+    - The Vela 8 has a pod at each corner, where the top blade turns down at the outer end. Its engine cover is smooth, with a low spine down the centre.
+
+    Body colour runs between the lamps on both, and the brand sits on the paint. The lamps keep the finishes and heights that the shader lights and `tests/local-bodies.test.js` checks. The Raffica 85's rear is a generic square-cell treatment and is unchanged.
