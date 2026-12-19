@@ -8,6 +8,9 @@ Use a trailing "-- 1" to export only the Falco, "body" or "low" to limit the
 detail level, and "preview" to target temp/v*.car instead of the game.
 "quick" skips the occlusion bake and always implies preview.
 "scene" adds a temporary .blend when exporting a subset in preview mode.
+"-- 3", "-- 4" and "-- 5" build the original bodies designed for the local
+cars in slots 0 to 2 (art/coachwork_local.py). They read each car's size from
+local-assets/cars and write local-assets/cars/<id>/body{,-lite}.car.
 """
 import math
 import struct
@@ -68,8 +71,11 @@ def make_materials(i):
     mats=[]
     for mid,(name,rgb,metal,rough) in enumerate(MATS):
         if mid==PAINT:
-            rgb=(rgb,(.49,.045,.009),(.075,.2,.17))[i]
-            name=LACQUER[i]+' · '+MODELS[i]
+            if D is None:
+                rgb=(rgb,(.49,.045,.009),(.075,.2,.17))[i]
+                name=LACQUER[i]+' · '+MODELS[i]
+            else:
+                rgb,name=D['lacquer'],D['paint']+' · '+D['name']
         key=f'{mid:02d} · {name}'
         if key in material_cache:
             mats.append(material_cache[key])
@@ -290,9 +296,23 @@ def merge(name,objs=None):
     return mesh(name,verts,faces,mat)
 
 
+def pick(key,verona):
+    """A Verona chassis reads its entry of a per-car tuple. A local design
+    (art/coachwork_local.py) may set its own value under the key instead, and
+    otherwise falls back to the entry of the Verona car it is laid out like."""
+    if D is not None and key in D:return D[key]
+    return verona[car] if isinstance(verona,tuple) else verona
+
+
+def hubAt(axle):
+    return hub if D is None or axle<0 else D['frontHub']
+
+
 def chassis(i):
-    global car,wb,wr,wf,track,axles,tail,nose,hub,deckbase,coachSurface
+    global car,wb,wr,wf,track,axles,tail,nose,hub,deckbase,coachSurface,D
     coachSurface=None
+    D=None
+    if i>=len(MODELS):return localChassis(i)
     car=i
     wr,wf=(.352,.364,.334)[i],(.340,.352,.322)[i]
     wb=(2.54,2.77,2.49)[i]
@@ -342,16 +362,16 @@ def top(y,a):
     k=abs(a)
     if k<=.7:
         u=k/.7
-        f=smooth((.39,.34,.53)[car],1,u)
-        crown=(.030,.025,.014)[car]*u*u*(1-f)
+        f=smooth(pick('crownBlend',(.39,.34,.53)),1,u)
+        crown=pick('crown',(.030,.025,.014))*u*u*(1-f)
         x=(W-rx)*u
         z=mix(H,B+rz,f)-crown
         # A soft character line separates the front wings from the bonnet.
-        ridge=smooth(.83,1.28,y)*smooth(nose,2.045,y)
-        z+=ridge*(.015,.026,.008)[car]*exp(-((u-.723)/(.093 if car==0 else .061))**2)
+        ridge=D['ridgeZone'](y) if D else smooth(.83,1.28,y)*smooth(nose,2.045,y)
+        z+=ridge*pick('ridge',(.015,.026,.008))*exp(-((u-pick('ridgeAt',.723))/pick('ridgeWidth',(.093,.061,.061)))**2)
     else:
         t=(k-.7)/.3*pi*.5
-        power=.692 if car==2 else 1.
+        power=pick('rollPower',(1.,1.,.692))
         x=W-rx+rx*abs(sin(t))**power
         z=B+rz*abs(cos(t))**power
     return x*sign(a),z
@@ -360,7 +380,7 @@ def top(y,a):
 def topheight(y,x):
     W=curve(y,width); rx=curve(y,roll)
     if abs(x)<=W-rx:return top(y,abs(x)/(W-rx)*.7)[1]
-    p=.692 if car==2 else 1.
+    p=pick('rollPower',(1.,1.,.692))
     return curve(y,waist)+curve(y,shoulder)*max(0,1-((abs(x)-W+rx)/rx)**(2/p))**(.5*p)
 
 
@@ -378,28 +398,30 @@ def sideX(y,z):
     d=archDistance(y,z)
     field=smooth(axles[0]+.31,axles[0]+.65,y)*smooth(axles[1]-.31,axles[1]-.65,y)
     taper=smooth(0,.65,t)*(.113-.033*field)
-    crease=(.021,.038,.010)[car]*smooth(.068,.32,t)*smooth(.58,.42,t)*field
+    crease=pick('crease',(.021,.038,.010))*smooth(.068,.32,t)*smooth(.58,.42,t)*field
     rocker=.023*smooth(.25,.14,z)*field
-    if car==2:
+    if pick('boxFlares',(False,False,True)):
         # Box-flared lips and a flatter door pressing on the 1982 shell.
         if lod:
             return W+.025*smooth(.143,.064,d)*smooth(.0,.081,t)-.029*smooth(.077,.236,t)*smooth(.012,.148,d)
         flare=.034*smooth(.114,.077,d)-.006*smooth(.012,-.003,d)
         relief=.033*smooth(.116,.191,t)+.013*smooth(.31,.57,t)
         return W+flare*smooth(0,.047,t)-relief*smooth(.031,.153,d)-.035*smooth(.214,.163,z)
-    return W-(taper+crease-rocker)*smooth(.023,.203,d)+(.008,.011,.014)[car]*smooth(.055,.016,d)-.004*smooth(.008,-.002,d)
+    return W-(taper+crease-rocker)*smooth(.023,.203,d)+pick('lip',(.008,.011,.014))*smooth(.055,.016,d)-.004*smooth(.008,-.002,d)
 
 
 def base(y):
+    if D:return D['base'](y)
     return deckbase+(.036 if car!=2 else .021)*smooth(-1.67,tail,y)+.016*smooth(1.63,nose,y)
 
 
 def lightRise(x):
     k=min(1,abs(x)/curve(tail,width))
-    return (.032,.054,.013)[car]*(.78*k**2+.22*k**8)
+    return pick('lightRise',(.032,.054,.013))*(.78*k**2+.22*k**8)
 
 
 def tailLine(z,x):
+    if D:return D['tailLine'](z,x)
     p=z-lightRise(x)*smooth(.535,.65,z)
     if car==0:
         d=curve(p,[(.134,.107),(.214,.073),(.266,.055),(.298,.033),(.35,.008),(.422,-.004),(.496,.003),(.582,.021),(.619,.032),(.632,.038),(.647,.065),(.671,.071),(.748,.066),(.763,.056),(.784,.021),(.797,.018),(.827,.029),(.86,.053)])
@@ -414,6 +436,7 @@ def tailLine(z,x):
 
 
 def noseLine(z,x):
+    if D:return D['noseLine'](z,x)
     if car==2:
         return curve(z,[(.128,.065),(.195,.058),(.231,.078),(.308,.079),(.361,.041),(.407,.022),(.458,.022),(.476,.04),(.517,.062),(.558,.091)])
     d=curve(z,[(.119,.043),(.176,.032),(.203,.051),(.26,.072),(.347,.072),(.387,.048),(.421,.022),(.45,.016),(.497,.031),(.553,.091)])
@@ -427,8 +450,8 @@ def endInset(e,x,z):
     y=tail if e<0 else nose
     q=clamp(abs(x)/sideX(y,z),0,1.04)
     if e<0:
-        return tailLine(z,x)+(.082,.036,.027)[car]*q*q+(.067,.041,.018)[car]*q**8+(.052,.057,.03)[car]*q**16
-    return noseLine(z,x)+(.123,.193,.112)[car]*q*q+(.075,.112,.053)[car]*q**8+.035*q**16
+        return tailLine(z,x)+pick('tailQ2',(.082,.036,.027))*q*q+pick('tailQ8',(.067,.041,.018))*q**8+pick('tailQ16',(.052,.057,.03))*q**16
+    return noseLine(z,x)+pick('noseQ2',(.123,.193,.112))*q*q+pick('noseQ8',(.075,.112,.053))*q**8+pick('noseQ16',.035)*q**16
 
 
 def project(x,y,z):
@@ -468,7 +491,7 @@ def onSide(s,y,z,d=0):
     x=sideX(y,z)
     if z>curve(y,waist):
         rx,rz=curve(y,roll),curve(y,shoulder)
-        p=.692 if car==2 else 1.
+        p=pick('rollPower',(1.,1.,.692))
         x=curve(y,width)-rx+rx*max(0,1-((z-curve(y,waist))/rz)**(2/p))**(.5*p)
     q=project(x*s,y,z)
     if lod and coachSurface is not None:
@@ -507,6 +530,7 @@ def bodyStations():
 
 
 def capRows(e):
+    if D:return D['capRows'](e)
     if e<0:
         joining=(.757,.735,.71)[car]
         rows=[base(tail),.219,.255,.281,.306,.321,.375,.431,.466,.487,.511,.581,.623,.633,.644,.661,.713,.745]
@@ -562,8 +586,8 @@ def bodySkin(verts,faces):
         t=np.clip((x-start)/(end-start),0.,1.)
         return t*t*(3.-2.*t)
     x,y,z=original.T
-    f=ramp(y,1.63,2.032)
-    r=ramp(y,-1.73,-2.05)
+    f=ramp(y,*(D['fairFront'] if D else (1.63,2.032)))
+    r=ramp(y,*(D['fairRear'] if D else (-1.73,-2.05)))
     corner=ramp(np.abs(x),.536,.807)*(r+f)
     strength=.125+.16*f+.11*r+.528*corner
     if car==2:strength*=.62+.23*corner
@@ -676,7 +700,7 @@ def shell():
             return mix(Vector(returnEdge(yz,(.41,.002))),Vector((s*.48,end,.136)),t)
         grid('01 · Arch  /  rear wall',body,[0,1],wall,DARK,rev=s>0)
     if lod:
-        block('01 · Venturi floor',(0,-.045,.14),(1.11,4.04,.065),DARK)
+        block('01 · Venturi floor',*(D['floor'] if D else ((0,-.045,.14),(1.11,4.04,.065))),DARK)
     else:
         undertray()
 
@@ -704,6 +728,7 @@ def undertray():
 
 
 def glasshouseSections():
+    if D:return D['glasshouse']()
     # Height, upper rail distance from centre, plan-view crown of the windscreen,
     # tumblehome to the shoulder. These are independent from the side stampings.
     if car==0:
@@ -731,14 +756,14 @@ def glasshouseSections():
 def cowlClearance(x,y,z):
     # The Falco's raked lower windshield continues beneath the front hood.
     # Roll that hidden edge back above the wheel liners at full steering lock.
-    if car!=1 or y<.89 or abs(x)<.41:return z
+    if car!=1 or y<pick('cowlFrom',.89) or abs(x)<.41:return z
     clearance=wf+.016+sqrt(max(0,(wf+.026)**2-(y-axles[1])**2))
     return max(z,min(clearance,topheight(y,abs(x))-.017))
 
 
 def roof(s,u,d=0):
     # Signed u. A subtle pressed edge makes a crisp rain gutter.
-    crown=(.035,.028,.014)[car]
+    crown=pick('roofCrown',(.035,.028,.014))
     x=curve(s,rails)*u
     y=s+curve(s,rake)*u*u
     z=curve(s,rise)-crown*u*u-.008*u**6
@@ -782,7 +807,7 @@ def glasshouse():
             halfwidth=half-(1-v)**8*.025-v**8*.012
             c=min(.037,(end-start)*.042)*abs(u)**10
             foot=end-c
-            if wid:foot+=(.048,.032,.006)[car]-(.146,.153,.045)[car]*u*u
+            if wid:foot+=pick('screenFoot',(.048,.032,.006))-pick('screenFootCurve',(.146,.153,.045))*u*u
             return roof(mix(start+c,foot,v),u*halfwidth,d)
         U=seq(-1,1,N(28 if car==0 else 22,6));V=seq(0,1,N(21 if car==0 else 17,4))
         grid('11 · Laminated '+('windshield' if wid else 'rear screen'),U,V,
@@ -822,7 +847,7 @@ def glasshouse():
     if not lod and car!=2:
         for s in (-1,1):
             # Flush wind channels on either side of the roof panel.
-            V=seq((-.589,-.47)[car],(.215,.164)[car],20)
+            V=seq(pick('channelFrom',(-.589,-.47)),pick('channelTo',(.215,.164)),20)
             def channel(p,y):
                 a=min(smooth(V[0]-.008,V[0]+.072,y),smooth(V[-1]+.008,V[-1]-.082,y))
                 return roof(y,s*(.982+a*(p[0]-.982)),p[1])
@@ -832,8 +857,8 @@ def glasshouse():
         def sideGlass(u,v,d=.005):
             # Round the four corners without reducing the interior glass height.
             s=mix(a+.039*abs(2*v-1)**5,b-.021*abs(2*v-1)**5,u)
-            t0=(.125,.17,.11)[car]+.295*(1-u)**6+.17*u**7
-            t1=(.857,.854,.892)[car]-.161*(1-u)**5-.064*u**7
+            t0=pick('sillLine',(.125,.17,.11))+.295*(1-u)**6+.17*u**7
+            t1=pick('headLine',(.857,.854,.892))-.161*(1-u)**5-.064*u**7
             return pillar(s,mix(t0,t1,v),side,d)
         U=seq(0,1,N(34,12));V=seq(0,1,N(7,4))
         grid('12 · Door and fixed quarter light',U,V,
@@ -842,7 +867,7 @@ def glasshouse():
             border=[(u,0) for u in U[:-1]]+[(1,v) for v in V[:-1]]
             border+=[(u,1) for u in U[:0:-1]]+[(0,v) for v in V[:0:-1]]
             grid('12 · Window surround',border,[0.,1.],lambda uv,t:sideGlass(uv[0],uv[1],mix(-.015,.011,t)),PIANO,closedU=True)
-            q=(.34,.311,.284)[car]
+            q=pick('quarter',(.34,.311,.284))
             grid('12 · Quarter divider',[-.021,.021],V,
                  lambda w,v:sideGlass(q+w-.044*(1-v),v,.021),PIANO,rev=side>0)
             continue
@@ -851,7 +876,7 @@ def glasshouse():
         tube('12 · Door glass seal',[sideGlass(u,v,.005) for u,v in border],.0078,PIANO,6,True)
         grid('12 · Door glass brightwork',U,[.965,1.01],
              lambda u,v:sideGlass(u,v,.013),SILVER if car!=1 else ALLOY,rev=side>0)
-        q=(.34,.311,.284)[car]
+        q=pick('quarter',(.34,.311,.284))
         grid('12 · Rear quarter divider',[-.013,.013],V,
              lambda w,v:sideGlass(q+w-.044*(1-v),v,.009),PIANO,rev=side>0)
         tube('12 · Quarter bead',[sideGlass(q+.013-.044*(1-v),v,.011) for v in V],.0035,ALLOY,5)
@@ -949,14 +974,14 @@ def legend(name,text,fn,x,z,h,w,pitch,gauge,mat,slant=0,raised=False,stamped=Fal
 
 
 def registration():
-    z=(.389,.407,.344)[car]
-    offset=(.013,.028,.046)[car]
+    z=pick('plateZ',(.389,.407,.344))
+    offset=pick('plateSet',(.013,.028,.046))
     def pt(x,h,d=0):
         return x,tail+offset+.093*(h-z)-d,h
     if lod:
         block('20 · Plate surround',pt(0,z,-.012),(.543,.025,.139),PIANO)
         block('20 · Number plate',pt(0,z),(.51,.024,.115),IVORY)
-        legend('20 · Registration',('VR 518 CS','VR 702 FR','VR 362 ST')[car],lambda x,y,d:(x,tail+offset-.014,y),0,z-.002,.072,.036,.051,.0095,DARK)
+        legend('20 · Registration',pick('plate',('VR 518 CS','VR 702 FR','VR 362 ST')),lambda x,y,d:(x,tail+offset-.014,y),0,z-.002,.072,.036,.051,.0095,DARK)
         for side in (-1,1):
             block('20 · Country band',pt(.234*side,z,.014),(.039,.003,.114),BLUE)
         return
@@ -967,7 +992,7 @@ def registration():
         plate('20 · Plate country band',rect(.235*s,z,.038,.108,.004,3),lambda x,y,d:pt(x,y,d+.007),BLUE,.002,0)
         lathe('20 · Securing bolt',pt(s*.169,z+.046,.007),'y',[(0,.0045),(.0018,.004),(.002,.0005)],STEEL,8)
         lathe('20 · Star bolt head',pt(s*.169,z+.046,.0091),'y',[(0,.002),(.0002,.0002)],DARK,5)
-    legend('20 · Registration',('VR 518 CS','VR 702 FR','VR 362 ST')[car],
+    legend('20 · Registration',pick('plate',('VR 518 CS','VR 702 FR','VR 362 ST')),
            lambda x,y,d:pt(x,y,.00825+d),0,z-.002,.072,.036,.051,.0092,DARK,stamped=True)
     legend('20 · Country','I',lambda x,y,d:pt(x,y,.008+d),-.235,z-.024,.026,.008,.01,.004,IVORY)
     legend('20 · Province','VR',lambda x,y,d:pt(x,y,.008+d),.235,z-.022,.016,.009,.014,.0026,IVORY)
@@ -983,7 +1008,7 @@ def registration():
         stars.append(mesh('20 · Star',star,[(10,j,(j+1)%10) for j in range(10)],GOLD,False))
     merge('20 · Rosette',stars)
     lathe('20 · Seal',pt(.235,z+.025,.0076),'y',[(0,.0115),(.0005,.0001)],GOLD,24)
-    legend('20 · Year',('25','26','82')[car],lambda x,y,d:pt(x,y,.0089),
+    legend('20 · Year',pick('year',('25','26','82')),lambda x,y,d:pt(x,y,.0089),
            .235,z+.025,.011,.0056,.008,.0016,DARK)
     if car!=1:
         for side in (-1,1):
@@ -1368,14 +1393,15 @@ def roadDiffuser():
 
 def mirrors():
     # A two-part aerodynamic shell pinches down to the mounting arm.
-    y0=(.426,.511,.346)[car]
-    z0=(.966,.936,.948)[car]
+    y0=pick('mirrorY',(.426,.511,.346))
+    z0=pick('mirrorZ',(.966,.936,.948))
+    dx=pick('mirrorFoot',0.)
     for s in (-1,1):
-        cx=(.98,1.003,.951)[car]
+        cx=pick('mirrorX',(.98,1.003,.951))
         def shell(a,depth):
             d,k=depth
-            X=superp(cos(a),(.76,.87,.61)[car])*.115*k
-            Z=superp(sin(a),.78)*(.06,.053,.065)[car]*k
+            X=superp(cos(a),pick('mirrorPlan',(.76,.87,.61)))*.115*k
+            Z=superp(sin(a),.78)*pick('mirrorHeight',(.06,.053,.065))*k
             return s*(cx+X),y0+d-X*.231,z0+Z+.086*X+.04*d
         if lod:
             U=seq(0,tau,9)[:-1]
@@ -1383,7 +1409,7 @@ def mirrors():
                  shell,PAINT,rev=s>0,closedU=True)
             grid('13 · Mirror surround',U,[(-.072,.801),(-.056,.961)],shell,PIANO,rev=s>0,closedU=True)
             grid('13 · Silvered glass',U,[(-.070,.005),(-.072,.801)],shell,CHROME,rev=s>0,closedU=True)
-            tube('13 · Mirror arm',[(s*.813,y0+.018,z0-.087),(s*.958,y0-.014,z0-.033)],.026,PIANO)
+            tube('13 · Mirror arm',[(s*(.813+dx),y0+.018,z0-.087),(s*(.958+dx),y0-.014,z0-.033)],.026,PIANO)
             continue
         U=seq(0,tau,28)[:-1]
         profile=[(-.046,1),(-.024,.997),(.016,.978),(.041,.907),(.065,.771),(.086,.598),(.096,.371),(.103,.018)]
@@ -1394,9 +1420,9 @@ def mirrors():
         ledPath=[shell(-.087,p) for p in [(-.019,1.002),(.012,.98),(.041,.912),(.065,.778),(.086,.608),(.095,.387),(.102,.093)]]
         tube('13 · Mirror  /  repeater bezel',ledPath,.0054,DARK,5)
         tube('13 · Mirror  /  repeater',[tuple(Vector(p)+Vector((s*.0038,.0038,0))) for p in ledPath],.0023,IVORY,5)
-        arm=[(s*.772,y0+.037,z0-.113),(s*.843,y0+.023,z0-.082),(s*.893,y0+.002,z0-.062),(s*(cx-.052),y0-.011,z0-.037)]
+        arm=[(s*(.772+dx),y0+.037,z0-.113),(s*(.843+dx),y0+.023,z0-.082),(s*(.893+dx),y0+.002,z0-.062),(s*(cx-.052),y0-.011,z0-.037)]
         tube('13 · Mirror  /  swept arm',arm,[.034,.024,.021,.029],PIANO,10)
-        ellipsoid('13 · Mirror  /  foot',(s*.819,y0+.026,z0-.093),(.039,.071,.032),PIANO,16,7,ang=(0,-s*.426,.09))
+        ellipsoid('13 · Mirror  /  foot',(s*(.819+dx),y0+.026,z0-.093),(.039,.071,.032),PIANO,16,7,ang=(0,-s*.426,.09))
 
 
 def flanks():
@@ -1418,7 +1444,9 @@ def flanks():
             (-.08,.146),(.068,.135),(.109,.142),(.119,.151),(.118,.167),(.106,.189),(.081,.209),(.058,.219),(.015,.232),(-.029,.242)]
         grid('14 · Sill  /  lower panel',A,profile,sill,PAINT,rev=s<0)
         if lod:
-            if car==2:
+            if D:
+                D['ductLow'](s)
+            elif car==2:
                 grid('14 · Side duct',[-1.,0.,1.],[-1.,0.,1.],lambda u,v:onSide(s,-.746+.092*u+.012*v,.475+.141*v,.012),DARK,rev=s<0)
                 for v in (.35,.419,.487,.555,.603):
                     grid('14 · Cooling vane',[-1.,1.],[-.008,.008],lambda u,t:onSide(s,-.748+.078*u,v+t,.023),STEEL,rev=s<0)
@@ -1436,7 +1464,7 @@ def flanks():
                 for k in ([.36] if not car else [.35,.58]):
                     grid('14 · Intake blade',[-.031,.041],V,
                          lambda u,v:intake(k+u+.131*v,v,.037),ALLOY,rev=s<0)
-            yh=(-.316,-.259,-.373)[car]; zh=(.727,.651,.684)[car]
+            yh=pick('handleY',(-.316,-.259,-.373)); zh=pick('handleZ',(.727,.651,.684))
             grid('15 · Door handle',[-.091,.091],[-.016,.016],
                  lambda u,v:onSide(s,yh+u,zh+v,.016),SILVER if car==2 else PIANO,rev=s<0)
             continue
@@ -1453,6 +1481,7 @@ def flanks():
             cut=[(-.427,.742),(-.436,.647),(-.488,.479),(-.505,.385),(-.412,.306),(.004,.25),(.316,.251),(.523,.275),(.626,.336),(.703,.669)]
         elif car==2:
             cut=[(-.52,.766),(-.581,.612),(-.607,.351),(-.593,.262),(-.52,.251),(.374,.251),(.498,.267),(.567,.342),(.592,.694)]
+        if D:cut=D['doorCut']
         # Sample long parts of the cut as well as tight curves to keep the seam
         # on the surface as the door pressing steps in behind the beltline.
         shape=curvepoints(cut,4)
@@ -1465,8 +1494,8 @@ def flanks():
             B=curve(y,waist);R=curve(y,roll);W=curve(y,width);H=curve(y,shoulder)
             phi=math.asin(clamp((z-B)/H))
             _,_,_,_,_,(start,stop)=glasshouseSections()
-            u=(.34,.311,.284)[car] if idx==0 else .998
-            t1=(.857,.854,.892)[car]-.161*(1-u)**5-.064*u**7
+            u=pick('quarter',(.34,.311,.284)) if idx==0 else .998
+            t1=pick('headLine',(.857,.854,.892))-.161*(1-u)**5-.064*u**7
             station=mix(start+.039,stop-.021,u)
             xg,yg,zg=pillar(station,.976,1)
             xt=curve(station,brow)-.004
@@ -1481,7 +1510,7 @@ def flanks():
             else:outline.extend(arr)
         tube('15 · Door  /  shut line',outline,.00265,DARK,5)
         # Flush handles are sculpted independently from the body to cast contact shade.
-        yh=(-.316,-.259,-.373)[car]; zh=(.727,.651,.684)[car]
+        yh=pick('handleY',(-.316,-.259,-.373)); zh=pick('handleZ',(.727,.651,.684))
         def grip(u,p):
             v,d=p
             a=abs(u)**8
@@ -1493,7 +1522,9 @@ def flanks():
             roundness=.112*abs(2*v-1)**8
             v=mix(.046*min(1,abs(2*u-1))**9,1-.046*min(1,abs(2*u-1))**9,v)
             u=mix(roundness,1-roundness,u)
-            if car==0:
+            if D:
+                y,z=D['duct'](u,v)
+            elif car==0:
                 y=mix(-.901+.096*v,-.759+.162*v,u)-.012*sin(pi*v)
                 z=.324+.296*v-.056*u+.026*u*v
             elif car==1:
@@ -1511,11 +1542,11 @@ def flanks():
              lambda uv,p:recess(mix(uv[0],.5,p[0]),mix(uv[1],.5,.57*p[0]),p[1]),PAINT,rev=s<0,closedU=True)
         grid('16 · Side duct  /  rolled lip',[-.118,-.043,.063,.17,.22],V,
              lambda u,v:recess(u,v,mix(.003,.022,sin((u+.118)/.338*pi)*sin(v*pi)**.38)),PAINT,rev=s<0)
-        if car!=2:
-            rim=.163 if car==0 else .222
-            honeycomb('16 · Side duct  /  intake screen',6 if not car else 8,10 if not car else 9,
+        if pick('ductScreen',(True,True,False)):
+            rim=pick('ductRim',(.163,.222,0))
+            honeycomb('16 · Side duct  /  intake screen',*pick('ductCells',((6,10),(8,9),0)),
                       lambda u,v:recess(mix(rim,.907,u),.062+.872*v,.0064),ACCENT,s<0)
-            for k in ([.36] if not car else [.35,.58]):
+            for k in pick('ductVanes',([.36],[.35,.58],0)):
                 lamina=[(-.049,.007),(-.029,.017),(-.008,.02),(.031,.017),(.054,.008)]
                 grid('16 · Side duct  /  vane',lamina,seq(.019,.982,12),
                      lambda p,v:recess(k+p[0]+.131*v,v,p[1]),ALLOY,rev=s<0)
@@ -1530,8 +1561,8 @@ def flanks():
                      [(-.021,.006),(-.012,.013),(.01,.014),(.024,.005)],louvre,ALLOY,rev=s<0)
     if not lod:
         # Fill cap sits clear of the arch, on the passenger fender.
-        y=(.831,-.978,.696)[car]
-        z=(.651,.719,.638)[car]
+        y=pick('fuelY',(.831,-.978,.696))
+        z=pick('fuelZ',(.651,.719,.638))
         tube('15 · Fuel cap seal',[onSide(1,y+.061*cos(a),z+.056*sin(a),.002) for a in seq(0,tau,36)[:-1]],.00225,DARK,5,True)
         if car==2:
             tap=onSide(1,y+.042,z,.004)
@@ -2798,7 +2829,9 @@ def trim():
     flanks()
     mirrors()
     registration()
-    if car==0:
+    if D:
+        for part in D['trim']:part()
+    elif car==0:
         noseDetails()
         bonnet()
         corsaLights()
@@ -2832,7 +2865,7 @@ def brakeCalipers():
             for axle,r in zip(axles,(wr,wf)):
                 for s in (-1,1):
                     y=axle+(.145 if axle<0 else -.145)
-                    grid('32 · Caliper',[-.046,.044],[-.104,.104],lambda a,b:(s*(hub+.066),y+a,r+b),RED,rev=s<0)
+                    grid('32 · Caliper',[-.046,.044],[-.104,.104],lambda a,b:(s*(hubAt(axle)+.066),y+a,r+b),RED,rev=s<0)
         return
     # The disc and aluminium hat live on the rolling wheel instead.
     outline=[(.088,-.079),(.104,-.098),(.137,-.111),(.17,-.098),(.198,-.059),(.208,-.008),
@@ -2843,7 +2876,7 @@ def brakeCalipers():
             k=r/.352*(.875 if car==2 else 1)
             handed=1 if axle<0 else -1
             def casting(y,z,d):
-                return side*(hub+.057+d),axle+handed*y*k,r+z*k
+                return side*(hubAt(axle)+.057+d),axle+handed*y*k,r+z*k
             def billet(name,pts,centre,profile,finish):
                 x0,z0=centre
                 def shape(pt,p):
@@ -2937,8 +2970,8 @@ def rotor(r):
 
 
 def wheel():
-    w=(.145,.147,.128)[car]
-    r=(.262,.273,.221)[car]
+    w=pick('tyreHalf',(.145,.147,.128))
+    r=pick('rim',(.262,.273,.221))
     o=(0,0,0)
     tyre(w,r)
     rotor(r)
@@ -2952,7 +2985,7 @@ def wheel():
                 return (x,y*cos(a)-d*sin(a),y*sin(a)+d*cos(a))
             if car==2:
                 grid('33 · Radial spoke',[(.034,0,.033,.122),(.097,0,.018,.119),(.138,0,.024,.094),(.19,0,.055,.086)],
-                     [-1.,1.],simple,GOLD)
+                     [-1.,1.],simple,pick('faceFinish',(SILVER,STEEL,GOLD)))
             else:
                 grid('33 · Spoke heel',[(.036,0,.024,.127),(.123,0,.021,.131)],[-1.,1.],simple,SILVER)
                 for s in (-1,1):
@@ -3008,7 +3041,7 @@ def wheel():
                 opening=smooth(.0,.004,row[2])
                 return P(row,(mix(.224*opening,.776,t),d))
             groups[1].append(grid('Machine face',fork,[(0.,0.),(.419,.0006),(1.,0.)],finish,
-                                  (SILVER,STEEL,GOLD)[car],rev=side<0))
+                                  pick('faceFinish',(SILVER,STEEL,GOLD)),rev=side<0))
     merge('33 · Forging  /  spoke shoulders',groups[0])
     merge('33 · Forging  /  machined face',groups[1])
     lathe('34 · Hub',o,'x',[(.041,.056),(.072,.062),(.119,.067),(.13,.058),(.132,.052),(.131,.024)],ALLOY,36)
@@ -3252,7 +3285,7 @@ def build(i,low):
     lod=low
     chassis(i)
     mats=make_materials(i)
-    title='Verona '+MODELS[i]
+    title='Verona '+(MODELS[i] if D is None else D['name'])
     root=collection(title+(' LOD' if low else ''),scene.collection)
     col=body=collection('Body',root)
     shell()
@@ -3261,7 +3294,8 @@ def build(i,low):
     wheel()
     data=struct.pack('<4s6f',b'STR1',hub,wr,wf,-axles[0],-axles[1],-tail)+packet(body)+packet(wheels)
     path=ROOT/'public'/'models'/('%s%s.car'%(i,'-lite' if low else ''))
-    if preview:path=ROOT/'temp'/('v'+path.name)
+    if D is not None:path=D['folder']/('body%s.car'%('-lite' if low else ''))
+    if preview:path=ROOT/'temp'/('v%s%s.car'%(i,'-lite' if low else ''))
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_bytes(data)
     if low:
@@ -3272,12 +3306,19 @@ def build(i,low):
         for group in (wheels,body,root):bpy.data.collections.remove(group)
     elif save_scene:
         workshop(root,body,wheels)
+    if D is not None and not low:D['describe'](path)
 
 
 only=sorted({int(c) for c in args if c.isdigit()}) or [0,1,2]
+if any(i>=2*len(MODELS) for i in only):
+    raise ValueError('Valid chassis IDs are 0, 1 and 2, and 3 to 5 for local designs.')
 if any(i>=len(MODELS) for i in only):
-    raise ValueError('Valid chassis IDs are 0, 1 and 2.')
-save_scene=('low' not in args and
+    # Designs 3 to 5 are new bodies for the local cars in slots 0 to 2. They
+    # are sized from local-assets/cars at build time and are written there.
+    local=Path(__file__).with_name('coachwork_local.py')
+    exec(compile(local.read_text(encoding='utf-8'),str(local),'exec'))
+    if 'scene' in args:raise ValueError('The workshop scene holds the Verona cars only.')
+save_scene=('low' not in args and all(i<len(MODELS) for i in only) and
             ((not preview and len(only)==len(MODELS)) or 'scene' in args))
 for i in only:
     if 'body' not in args:build(i,True)
