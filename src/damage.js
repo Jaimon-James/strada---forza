@@ -178,7 +178,7 @@ function sourceOf(data,body=data.body){
   const {position,normal,finish}=body.attributes
   return {rest:position.array,normal:normal.array,ids:finish.array,
     idx:body.index.array,scale:normal.normalized?32767:1,
-    front:data.front,rear:data.rear,variant:data.variant??data.id}
+    front:data.front,rear:data.rear,variant:data.variant??data.id,housing:data.local?.housing}
 }
 
 // Populate only immutable model lookups. A garage car or parked traffic
@@ -255,7 +255,8 @@ export class DamageJobs {
     const model=this.models.get(source.rest)
     const shared=model&&model.source.idx===source.idx&&model.source.ids===source.ids&&
       model.source.normal===source.normal&&model.source.variant===source.variant&&
-      model.source.front===source.front&&model.source.rear===source.rear&&model.source.scale===source.scale
+      model.source.front===source.front&&model.source.rear===source.rear&&model.source.scale===source.scale&&
+      model.source.housing===source.housing
     try{this.worker.postMessage(shared?{id,modelKey:model.key}:{id,source,survey:panel.trim.needsSurvey})}
     catch{this.fallback()}
   }

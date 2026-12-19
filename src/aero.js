@@ -2,7 +2,8 @@
 // Identify its vertex spans once, before damage can deform the body. The
 // blade, stays, seals and pinned hinges are all part of one indexed draw.
 function locateWing(data){
-  if(data.lite||data.id!==0)return
+  // The moving wing is part of the Corsa 6S shell only.
+  if(data.lite||data.id!==0||data.local)return
   const {position,finish}=data.body.attributes
   const p=position.array,f=finish.array
   let i=0

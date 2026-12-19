@@ -20,11 +20,13 @@ export const raceNumbers=derived.map(d=>d.raceNumber)
 export const engineSounds=derived.map(d=>d.sound)
 export const soundCharacters=cars.map(car=>car.audio.character)
 export const activeWings=cars.map(car=>car.aero.activeWing===true)
+// A local car with its own body (model.body) lists it here by slot:
+// {url, info}, where url is the packet path without '.car' and info is the
+// body's sidecar. Empty in every build, so the Verona bodies load.
+export const bodies=[]
 
 // Puts a car into its slot, replacing every derived table entry in place so
-// that modules holding these arrays see the change. Values computed from the
-// tables when a module loads (collision hulls, wheel patches) keep the slot's
-// body, which is what a stand-in body needs.
+// that modules holding these arrays see the change.
 export function applyCar(car){
   assertCar(car)
   const slot=car.slot,d=derive(car)
@@ -47,5 +49,5 @@ export function applyCar(car){
 // this branch and src/cars/local.js from it. Node has no import.meta.env.
 if(import.meta.env&&import.meta.env.DEV){
   const {loadLocalCars}=await import('./local.js')
-  await loadLocalCars(applyCar)
+  await loadLocalCars(applyCar,bodies)
 }

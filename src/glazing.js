@@ -11,8 +11,10 @@ export const cabins=[
   {rail:[.741,.345,1.199,.825],rake:[.667,1.057,1.826,2.046],helm:[.803,-.318,.321,10.8],rest:.093}
 ]
 
-export function attachCabin(params,id){
-  const {rail,rake,helm,rest}=cabins[id]
+// An own body (src/cars/local.js) brings rail and rake measured on its panes.
+// The steering wheel and head restraint stay with the slot's cockpit.
+export function attachCabin(params,id,own){
+  const {helm,rest}=cabins[id],{rail,rake}=own??cabins[id]
   const [y,z,angle,ratio]=helm
   params.cabinRail={value:new Vector4(...rail)}
   params.cabinRake={value:new Vector4(...rake)}

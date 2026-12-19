@@ -13,7 +13,7 @@ import {attachCabin,glazing} from './glazing.js'
 
 // Name, year, engine, power (hp), weight (kg), top speed (km/h), grip,
 // body half width (m) and default paint, derived from src/cars.
-import {lineup} from './cars/index.js'
+import {lineup,bodies} from './cars/index.js'
 export {lineup}
 export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],
@@ -24,7 +24,11 @@ export function paint(p){
   return new T.Color(rgb).convertLinearToSRGB()
 }
 export async function vehicleData(id,lite=false){
-  const res=await binary('./models/'+id+(lite?'-lite':'')+'.car')
+  // A local car may bring its own body (dev builds only, see src/cars/local.js).
+  // Traffic variants 3 to 5 keep theirs.
+  const own=id<3?bodies[id]:undefined
+  const res=own?await fetch(own.url+(lite?'-lite':'')+'.car',{cache:'no-store'})
+    :await binary('./models/'+id+(lite?'-lite':'')+'.car')
   if(!res.ok) throw Error('Vehicle '+id+' unavailable')
   const buf=await res.arrayBuffer()
   if(new Uint32Array(buf,0,1)[0]!==0x31525453) throw Error('Invalid vehicle data')
@@ -52,7 +56,8 @@ export async function vehicleData(id,lite=false){
   }
   const variant=id
   const label=localVehicles[id-3]??lineup[id]?.name
-  return prepareCalipers({id:id%3,variant,label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group()})
+  return prepareCalipers({id:id%3,variant,label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group(),
+    local:own?.info})
 }
 const vertexShader=/*glsl*/`
 varying vec3 vLocal,vWorld,vNormal,vFace;
@@ -395,7 +400,7 @@ export class Motor extends T.Group{
       uniforms.surfaceTag={value:.04}
       uniforms.coatState={value:new T.Vector4(.85,.044,.044,.174)}
       uniforms.sillState={value:new T.Vector3(.018,.018,0)}
-      this.updateCabin=attachCabin(uniforms,data.id)
+      this.updateCabin=attachCabin(uniforms,data.id,data.local?.cabin)
     }
     this.updateRolling=attachRolling(this)
     this.material=new T.ShaderMaterial({vertexShader,fragmentShader:lib+fragmentShader,uniforms,
@@ -404,14 +409,16 @@ export class Motor extends T.Group{
     this.shell.name=data.label??lineup[data.id].name
     this.add(this.shell)
     this.rims=[]
+    // An own body may set the front wheels on their own track and tyre width.
+    const frontHub=data.local?.frontHub??data.offset,frontWidth=data.local?.wheel.frontWidthScale??1
     for(const z of [data.rear,data.front]) for(const s of [-1,1]){
       const r=z>0?data.radius:data.frontRadius
       const obj=new T.Mesh(data.wheel,this.material)
-      obj.position.set(s*data.offset,r,z)
+      obj.position.set(s*(z>0?data.offset:frontHub),r,z)
       obj.userData.radius=r
       obj.userData.rideOffset=0
       obj.userData.hubShift=0
-      obj.scale.set(s,r/data.radius,s*r/data.radius)
+      obj.scale.set(s*(z>0?1:frontWidth),r/data.radius,s*r/data.radius)
       if(data.lite)obj.rotation.order='YXZ'
       else setupArm(obj)
       this.rims.push(obj)
@@ -424,7 +431,8 @@ export class Motor extends T.Group{
   setPaint(tint){this.params.paintRGB.value.copy(paint(tint));this.partnerTint=undefined}
   setDesign(order){
     const [livery,clearcoat,rims]=designFor(order)
-    this.params.coachFinish.value.set(livery,clearcoat,rims,this.data.id)
+    // Stripes and roundels are laid out on the Verona shells.
+    this.params.coachFinish.value.set(this.data.local?0:livery,clearcoat,rims,this.data.id)
   }
   poseTraffic(t,lamps,shutter=false){
     // Pooled cars may have come straight from a race or a different
@@ -435,7 +443,7 @@ export class Motor extends T.Group{
       this.setPaint(t.tint)
       this.partnerTint=t.tint
     }
-    if(this.data.lite||t.remote)this.params.coachFinish.value.set(design[0],design[1],design[2],this.data.id)
+    if(this.data.lite||t.remote)this.params.coachFinish.value.set(this.data.local?0:design[0],design[1],design[2],this.data.id)
     selectRims(this)
     // Competitors have real axle speeds and suspension, unlike the
     // kinematic village traffic. Beyond the timing line race.js keeps

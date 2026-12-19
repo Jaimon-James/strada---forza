@@ -1,7 +1,9 @@
 // Dev only. Loads private car specs written by tools/forza-to-strada.mjs from
 // local-assets/cars/ (ignored by git, never built) and puts each into its
-// slot. Add ?verona to the page address to drive the original cars instead.
-export async function loadLocalCars(apply){
+// slot. A car with its own body (art/coachwork_local.py) also registers that
+// body in bodies[slot]. Add ?verona to the page address to drive the
+// original cars instead.
+export async function loadLocalCars(apply,bodies=[]){
   if(new URLSearchParams(location.search).has('verona'))return []
   let index
   try{
@@ -16,8 +18,19 @@ export async function loadLocalCars(apply){
     try{
       const response=await fetch(`/local-assets/cars/${entry.id}/spec.json`,{cache:'no-store'})
       if(!response.ok)throw new Error('HTTP '+response.status)
-      apply(await response.json())
-      loaded.push(entry.id)
+      const car=await response.json()
+      let body
+      if(car.model?.body){
+        // Without its sidecar the body cannot be placed, so the slot keeps
+        // the Verona body and a spec that describes it.
+        const url=`/local-assets/cars/${entry.id}/${car.model.body}`
+        const sidecar=await fetch(url+'.json',{cache:'no-store'})
+        if(!sidecar.ok)throw new Error(`body sidecar HTTP ${sidecar.status}; rebuild with art/coachwork_local.py`)
+        body={url,info:await sidecar.json()}
+      }
+      apply(car)
+      if(body)bodies[car.slot]=body
+      loaded.push(entry.id+(body?` (${body.info.design} body)`:''))
     }catch(error){
       console.warn(`Local car ${entry.id} was not loaded: ${error.message}`)
     }

@@ -149,7 +149,8 @@ export async function loadLampGlass(u){
   root.add(mesh)
   const eye=new T.Vector3(),inverse=new T.Matrix4()
   function update(car,s,visible=true){
-    const geometry=glass[car.data.id]
+    // The covers are moulded for the Verona lamps.
+    const geometry=car.data.local?null:glass[car.data.id]
     root.visible=!!(visible&&geometry&&!car.data.lite&&car.visible&&car.shell.visible&&
       !s.wrecked&&!car.panelDamage?.damaged&&!(s.damage>0||s.bodyWear>0))
     if(!root.visible)return

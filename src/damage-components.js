@@ -14,8 +14,9 @@ const housings=[
 // Identify self-contained components against pristine vertex data. Never
 // assume a particular triangle number or touch a shared body index. If a
 // new mesh welds a component to its parent, leave the component attached.
-export function measureParts({rest,idx,ids,variant}){
-  const box=housings[variant]
+export function measureParts({rest,idx,ids,variant,housing}){
+  // An own body (src/cars/local.js) measures its mirror box in its sidecar.
+  const box=housing??housings[variant]
   if(!box)return []
   const [x0,y0,y1,z0,z1]=box
   const ranges=[null,null,null]

@@ -8,8 +8,9 @@ import {random} from './route.js'
 const belts=new Map()
 const {cos,sin,PI}=Math
 function tornTread(data,lip){
-  if(belts.has(data.id))return belts.get(data.id)
-  const width=[.147,.149,.130][data.id]
+  const key=data.local?data.local.design:data.id
+  if(belts.has(key))return belts.get(key)
+  const width=data.local?.wheel.tyreHalf??[.147,.149,.130][data.id]
   const radius=data.radius
   const p=[],m=[],tri=[]
   const rnd=random(87017+97*data.id)
@@ -90,7 +91,7 @@ function tornTread(data,lip){
   geo.setIndex(tri)
   geo.computeVertexNormals()
   geo.computeBoundingSphere()
-  belts.set(data.id,geo)
+  belts.set(key,geo)
   return geo
 }
 
