@@ -804,6 +804,11 @@ Write `docs/MAP_SECTIONS_PLAN.md`. It covers:
 
 No code.
 
+**Phase 5 status (done).** The plan is in [`docs/MAP_SECTIONS_PLAN.md`](MAP_SECTIONS_PLAN.md). In short:
+- a section is a separate local drive that swaps the route tables while you drive it, rather than a splice into the 24 km line.
+- sections keep Strada's two-lane cross-section in version 1.
+- surface grip is a ratio to asphalt taken from `surfaceTypes.xml`, so Phase 3's asphalt grip is unchanged.
+
 ## 8. Where the brief and the code disagree
 
 Each item includes the smallest change I propose.
