@@ -734,7 +734,7 @@ So no tool known to me turns these models into a format Blender opens. The scale
 
 You chose new bodies in Strada's own style instead of scaled Verona bodies or converted game meshes. So nothing is read from the `.modelbin` files. Each slot gets an **original Verona design with its own name**, built by the same Blender generator as the Verona cars:
 
-| Slot | Body | Paint in the packet | Plate |
+| Slot | Body | Design colour (the car starts in it) | Plate |
 |---|---|---|---|
 | 0 | Orbita GT | Quartz blue | VR 230 OG |
 | 1 | Vela 8 | Sunset orange | VR 517 VL |
@@ -766,6 +766,7 @@ node tools/forza-to-strada.mjs                                       # picks up 
 | `cabin` | `rail` and `rake` planes for the glass and cabin shader, measured from the glasshouse |
 | `housing` | mirror housing box for the damage trim |
 | `cockpitDrop` | how far the slot's Verona cockpit moves down to fit under the lower roof |
+| `paint` | design colour: `name` and sRGB `hex`. A design may set its game colour by hand (`paintHex`) where the game's metallic paint would read lighter than the render. |
 
 **Runtime (dev only).**
 - `src/cars/local.js` fetches the sidecar for a car with `model.body`, and fills `bodies[slot]` in `src/cars/index.js`.
@@ -848,6 +849,12 @@ Each item includes the smallest change I propose.
 26. **Verona-only shortcuts that switch off for own bodies:**
     - Distant-car impostors (`coach-lod.js`) check a hash of the Verona packet. They don't match an own body, so the full model draws instead.
     - Crash debris (`crash-bodies.js`) uses the slot's Verona hull. It is close in size, but not exact.
-    - Liveries follow the Verona panel layout, so own bodies show Plain paint. The paint colour picker still works.
+    - Liveries follow the Verona panel layout, so own bodies show Plain paint.
+27. **Design colours and the 8-colour palette.** Paint is an index into `colours` everywhere: the picker, the results table and the private-drive message. A partner's game rejects any index above 7. So in dev, `motor.js` does this for each own body:
+    - adds the design colour after Strada's 8. It is offered only on that car's swatches (`paintChoices`), and it is the slot's default.
+    - keeps that car's paint apart from the Verona car's. The save stores it under `ownPaints` by design name, and `paints[]` keeps the Verona choice. So an old save doesn't override the design colour, and `?verona` finds its colours as you left them.
+    - sends the nearest of Strada's 8 colours to a private-drive partner (`sharedPaint`).
+
+    In a production build there are no own bodies, and the palette and picker are unchanged (`tests/paints.test.js`).
 
     Each could move into the sidecar later if needed.
