@@ -376,6 +376,17 @@ function option(name,fallback){
   return i>0&&process.argv[i+1]?resolve(process.argv[i+1]):fallback
 }
 
+// A body from art/coachwork_local.py replaces the slot's Verona stand-in.
+// Its sidecar holds the hard points the body was drawn around.
+export function applyBody(def,body,file='body'){
+  return assertCar({
+    ...def,
+    model:{packet:def.model.packet,shell:def.model.shell,body:file,
+      hubOffset:body.hubOffset,frontAxle:body.frontAxle,rearAxle:body.rearAxle},
+    dimensions:{...def.dimensions,nose:body.nose,tail:body.tail,width:round(2*body.halfWidth)}
+  })
+}
+
 async function main(){
   const dbPath=option('--db',join(root,'forza','db','gamedbRC.slt'))
   const carsFolder=option('--cars',join(root,'forza','cars'))
@@ -390,7 +401,13 @@ async function main(){
   console.log('Global factors:',Object.entries(factors).map(([k,v])=>`${k} ${v}`).join(', '))
   const index=[]
   for(const [i,hand] of CARS.entries()){
-    const def=convertCar(raws[i],hand,factors),d=derive(def)
+    let def=convertCar(raws[i],hand,factors)
+    const sidecar=join(out,def.id,'body.json')
+    if(existsSync(sidecar)){
+      def=applyBody(def,JSON.parse(readFileSync(sidecar,'utf8')))
+      console.log(`  ${def.id}: using its own body (${sidecar})`)
+    }
+    const d=derive(def)
     console.log(`\nslot ${hand.slot}: ${def.make} ${def.displayName} (${def.id}), ${def.year}, ${def.description}`)
     console.log(`  ${(def.engine.power/1000).toFixed(0)} kW, ${def.engine.peakTorque.toFixed(0)} N·m, redline ${def.engine.redline}, `+
       `${def.drivetrain.gearRatios.length} gears to ${d.setup.gears.map(v=>v.toFixed(0)).join('/')} km/h`)

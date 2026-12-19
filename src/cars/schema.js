@@ -48,6 +48,9 @@
  * @property {number} rearAxle   Rear axle Z in the car frame, m.
  * @property {boolean} [standIn] The body is another car's, used as a placeholder;
  *   its axles need not match this car's wheelbase.
+ * @property {string} [body]     Local cars only: the car's own body packet in
+ *   local-assets/cars/<id>/ (`<body>.car`, `<body>-lite.car`, `<body>.json`),
+ *   built by art/coachwork_local.py. Dev builds load it in place of `<packet>.car`.
  */
 
 /**
@@ -158,6 +161,11 @@ export function validateCar(car){
   number('model.hubOffset',positive,'positive')
   number('model.frontAxle',x=>finite(x)&&x<0,'negative (the front is −Z)')
   number('model.rearAxle',positive,'positive')
+  if(car.model.body!==undefined){
+    need(car.source==='local','only local cars have their own body file')
+    need(typeof car.model.body==='string'&&/^[\w-]+$/.test(car.model.body),'model.body must be a file name without a folder')
+    need(car.model.standIn!==true,'a car with its own body is not a stand-in')
+  }
   for(const path of ['dimensions.wheelbase','dimensions.nose','dimensions.tail','dimensions.width'])number(path,positive,'positive')
   if(car.dimensions.track!==undefined)for(const path of ['dimensions.track.front','dimensions.track.rear'])number(path,positive,'positive')
   need(car.model.standIn===true||Math.abs(car.model.rearAxle-car.model.frontAxle-car.dimensions.wheelbase)<.05,
