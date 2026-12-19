@@ -13,13 +13,13 @@ There are two versions, by design:
 
 The local cars use your private files in `local-assets/`. Those files never go into a build, `git` or `play/`, and `npm test` checks that.
 
-| Slot | Shown as | Body | Starts in | Cockpit, instruments and engine-sound character |
-|---|---|---|---|---|
-| 0 | Porsche 911 GT2 RS | Orbita GT | Quartz blue | Corsa 6S |
-| 1 | Ferrari 458 Speciale | Vela 8 | Sunset orange | Falco R |
-| 2 | Ferrari 288 GTO | Raffica 85 | Alpine white | Strale 82 |
+| Slot | Shown as | Starts in | Cockpit, instruments and engine-sound character |
+|---|---|---|---|
+| 0 | Porsche 911 GT2 RS | Quartz blue | Corsa 6S |
+| 1 | Ferrari 458 Speciale | Sunset orange | Falco R |
+| 2 | Ferrari 288 GTO | Alpine white | Strale 82 |
 
-The bodies are original Strada-style designs. Only their size and wheel positions come from each car. Handling and performance come from your local specs (Phase 3). Grip stays at Strada's level, and acceleration is tuned towards the real cars.
+Each car's body is the 3D model you supplied in `forza/converted/`, converted by `art/import_glb.py` into Strada's car format and finishes: `model.car`, `model-lite.car` and `model.json` in `local-assets/cars/<id>/`. Where a car has no converted model, it falls back to its original Strada-style design (`body.*`, from `art/coachwork_local.py`), and then to the slot's Verona body. Handling and performance come from your local specs (Phase 3). Grip stays at Strada's level, and acceleration is tuned towards the real cars.
 
 ## Start it
 
@@ -49,7 +49,8 @@ Needs: Node 24, a browser with WebGL 2 (Chrome or Edge), and `local-assets/` as 
 - [ ] Engine sound keeps the slot's character.
 
 **Views** (**C** cycles the cameras):
-- [ ] Chase views show the new body, with all four tyres inside the wheel arches, including at full steering lock.
+- [ ] Chase views show your model, with all four wheels in their arches, including at full steering lock.
+- [ ] The brake calipers turn with the front wheels, and the discs spin with them.
 - [ ] Cockpit view uses the slot's Verona interior, lowered where the new roof is lower.
 
 **Lamps and weather:**
@@ -70,11 +71,12 @@ Needs: Node 24, a browser with WebGL 2 (Chrome or Edge), and `local-assets/` as 
 
 | You changed | Run |
 |---|---|
+| a model in `forza/converted/`, or `art/import_glb.py` | `blender -b --factory-startup --python art/coachwork.py -- import`, then `node tools/forza-to-strada.mjs` |
 | a body design in `art/coachwork_local.py` | `blender -b --factory-startup --python art/coachwork.py -- 3 4 5`, then `node tools/forza-to-strada.mjs` |
 | the converter or its car table | `node tools/forza-to-strada.mjs` |
 | game code | nothing; the dev server reloads |
 
-Then `npm run local` again. Ids 3, 4 and 5 are slots 0, 1 and 2, and you can build one at a time. Blender 5.2 is the portable copy in `%LOCALAPPDATA%\Programs\Blender\`.
+Then `npm run local` again. `-- import 0 2` converts only those slots. Ids 3, 4 and 5 are slots 0, 1 and 2, and you can build one at a time. To go back to a designed body, delete that car's `model.json` and run the converter. Blender 5.2 is the portable copy in `%LOCALAPPDATA%\Programs\Blender\`.
 
 Before you commit: `npm test`. It also runs the licence guard, `tools/check-local-assets.mjs`.
 
@@ -83,6 +85,9 @@ Before you commit: `npm test`. It also runs the licence guard, `tools/check-loca
 All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:
 - In a private drive, your partner sees your car's colour as the nearest of Strada's 8, and, on a production build, your car as a Verona car.
 - Liveries other than Plain are off for the new bodies. They follow the Verona panel layout.
+- A converted model's lamp lenses are left out, so the lit reflectors behind them show. It has no Strada registration plate.
+- If a model's two wheels on one axle sit at different widths, the importer keeps the one nearer the spec's track and mirrors it, and says so. The game draws each axle symmetrically.
+- A converted model has roughly twice the triangles of a Verona car.
 - Distant-car copies and crash debris use the slot's Verona shapes.
 - Where the steered front tyre needs it, a body can be a few centimetres wider than the real car.
 - Map sections are deferred (`docs/MAP_SECTIONS_PLAN.md`).

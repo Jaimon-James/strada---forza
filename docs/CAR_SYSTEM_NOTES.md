@@ -866,3 +866,13 @@ Each item includes the smallest change I propose.
     - The Vela 8 has a pod at each corner, where the top blade turns down at the outer end. Its engine cover is smooth, with a low spine down the centre.
 
     Body colour runs between the lamps on both, and the brand sits on the paint. The lamps keep the finishes and heights that the shader lights and `tests/local-bodies.test.js` checks. The Raffica 85's rear is a generic square-cell treatment and is unchanged.
+
+29. **Bodies from models you supply.** `art/import_glb.py` (run as `art/coachwork.py -- import`) converts each local car's `.glb` from `forza/converted/` into `model.car`, `model-lite.car` and `model.json`, next to the designed body. The converter prefers `model.json` when it exists. Nothing is added to a model and no part is reshaped:
+    - Each material becomes an STR1 finish by its name (`finishFor`). Window glass is Strada glass. Lamp lenses, texture-only cards (decals, blur rings) and back-face copies are left out: Strada draws glass opaque and both sides of every face.
+    - A surface lit as a headlamp behind 1.38 m would read as a reversing lamp, so it becomes an amber marker or chrome.
+    - The right-rear wheel becomes the one rolling wheel the game draws at each corner. Each brake is turned to face out and set just inside the spokes where its caliper passes. The disc rolls with the wheel, and the caliper is packed last in the body so `src/calipers.js` steers it. That search now uses an own body's front track and tyre width.
+    - The game draws each axle symmetrically. Where a model's two wheels on an axle disagree by more than 2 cm, the importer keeps the one nearer the spec's track, mirrors it, and reports it.
+    - The packet header takes the spec's tyre radii, so the drawn car matches the simulated ride height. The importer warns if a model's tyre differs by more than 5 mm.
+    - The mirror housing for `src/damage-components.js` starts just outside the bodywork, so only the mirror breaks off.
+
+    Tail lamps that are also brake lamps keep the tail finish, which brightens under braking. `tests/local-bodies.test.js` checks a model against the game's rules (spec, frame, lamps, calipers, mirrors) but not against the drawing rules for a designed body.
