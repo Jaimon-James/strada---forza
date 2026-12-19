@@ -53,7 +53,17 @@ test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>
       near(hi.z,spec.dimensions.tail,.03,what+' tail')
       near(-lo.z,spec.dimensions.nose,.03,what+' nose')
       near(hi.x,-lo.x,.002,what+' symmetry')
-      assert.ok(hi.x<info.halfWidth+.14,what+' mirrors stay close to the body')
+      // A mirror reaches past the bodywork beneath it by its arm and housing.
+      // Measured locally: a design's wing may swell to full width under it.
+      const [,y0,y1,z0,z1]=info.housing,q=data.body.attributes.position
+      let mirror=0,side=0
+      for(let k=0;k<q.count;k++){
+        const x=abs(q.getX(k)),y=q.getY(k),z=q.getZ(k)
+        if(z<z0||z>z1)continue
+        if(y>=y0-.02&&y<=y1+.02)mirror=max(mirror,x)
+        else if(y>.3&&y<y0-.06)side=max(side,x)
+      }
+      assert.ok(mirror-side>.08&&mirror-side<.2,`${what}: mirror reaches ${(mirror-side).toFixed(3)} m past the body beneath it`)
       assert.ok(lo.y>.1,what+' ground clearance')
       let roof=0
       const p=data.body.attributes.position

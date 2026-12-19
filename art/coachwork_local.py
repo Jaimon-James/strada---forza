@@ -50,22 +50,44 @@ class Package:
 # to swing out at full lock (tests/local-bodies.test.js measures it).
 STEER_ROOM=.03
 REAR_ROOM=.008
+# How far the extra front wing width blends back into a design's own line:
+# towards the door, and at most towards the nose.
+FADE_DOOR=.75
+FADE_END=.45
 
 
 def coverWheels(width,p):
-    """Widen the plan view where a design would leave a tyre outside its wing."""
-    keys=dict(width)
-    for axle in (p.F,p.R):
-        for d in (-.45,-.3,-.15,0.,.15,.3,.45):
-            y=axle+d
-            if tail<y<nose and y not in keys:keys[y]=curve(y,width)
-    out=[]
-    for y,w in sorted(keys.items()):
-        for axle,outer,room in ((p.F,p.frontOuter,STEER_ROOM),(p.R,p.rearOuter,REAR_ROOM)):
-            k=smooth(.6,.35,abs(y-axle))
-            if k>0:w=max(w,outer-.05+(room+.05)*k)
-        out.append((y,w))
-    return out
+    """Widen the plan view where a design would leave a tyre outside its wing.
+
+    Front: over the wheel the wing reaches the tyre's outer face plus its
+    steering room. Away from the wheel the extra width blends back into the
+    design's line, so the wing swells rather than stepping out where a plain
+    floor would cross it. Rear: the tyres need a few millimetres at most, so
+    a plain floor is enough there."""
+    raw=lambda y:curve(y,width)
+    def floor(y,axle,outer,room):
+        k=smooth(.6,.35,abs(y-axle))
+        return outer-.05+(room+.05)*k if k>0 else 0.
+    F,target=p.F,p.frontOuter+STEER_ROOM
+    ahead=min(FADE_END,max(.1,.8*(nose-F-.35)))
+    lo,hi=max(tail,F-.35-FADE_DOOR),min(nose,F+.35+ahead)
+    def front(y):
+        d=y-F
+        blend=1.-smooth(.35,.35+(ahead if d>0 else FADE_DOOR),abs(d))
+        x=target-raw(y)
+        return raw(y)+blend*(x+sqrt(x*x+1e-4))/2   # smooth max(0, x), within 5 mm
+    keys={y:w for y,w in width if not lo<y<hi}
+    steps=max(2,round((hi-lo)/.05))
+    for n in range(steps+1):
+        y=lo+(hi-lo)*n/steps
+        keys[y]=front(y)
+        # The blend must never leave a tyre less covered than the plain floor did.
+        if keys[y]<floor(y,F,p.frontOuter,STEER_ROOM)-1e-4:
+            raise ValueError('%s: the front wing blend leaves the tyre short at %.2f m'%(D['name'],y-F))
+    for d in (-.45,-.3,-.15,0.,.15,.3,.45):
+        y=p.R+d
+        if tail<y<nose and y not in keys:keys[y]=curve(y,width)
+    return [(y,max(w,floor(y,p.R,p.rearOuter,REAR_ROOM))) for y,w in sorted(keys.items())]
 
 
 def localChassis(i):
