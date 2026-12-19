@@ -11,6 +11,8 @@ detail level, and "preview" to target temp/v*.car instead of the game.
 "-- 3", "-- 4" and "-- 5" build the original bodies designed for the local
 cars in slots 0 to 2 (art/coachwork_local.py). They read each car's size from
 local-assets/cars and write local-assets/cars/<id>/body{,-lite}.car.
+"-- import" converts models you supply for the local cars instead
+(art/import_glb.py) into local-assets/cars/<id>/model{,-lite}.car.
 """
 import math
 import struct
@@ -3309,18 +3311,25 @@ def build(i,low):
     if D is not None and not low:D['describe'](path)
 
 
-only=sorted({int(c) for c in args if c.isdigit()}) or [0,1,2]
-if any(i>=2*len(MODELS) for i in only):
-    raise ValueError('Valid chassis IDs are 0, 1 and 2, and 3 to 5 for local designs.')
-if any(i>=len(MODELS) for i in only):
-    # Designs 3 to 5 are new bodies for the local cars in slots 0 to 2. They
-    # are sized from local-assets/cars at build time and are written there.
-    local=Path(__file__).with_name('coachwork_local.py')
-    exec(compile(local.read_text(encoding='utf-8'),str(local),'exec'))
-    if 'scene' in args:raise ValueError('The workshop scene holds the Verona cars only.')
-save_scene=('low' not in args and all(i<len(MODELS) for i in only) and
-            ((not preview and len(only)==len(MODELS)) or 'scene' in args))
-for i in only:
-    if 'body' not in args:build(i,True)
-    if 'low' not in args:build(i,False)
-if save_scene:store_project()
+if 'import' in args:
+    # Bodies for the local cars from models you supply (art/import_glb.py).
+    # "import 0 2" limits it to those slots; it reads and writes only
+    # forza/converted and local-assets/cars, which git ignores.
+    imported=Path(__file__).with_name('import_glb.py')
+    exec(compile(imported.read_text(encoding='utf-8'),str(imported),'exec'))
+else:
+    only=sorted({int(c) for c in args if c.isdigit()}) or [0,1,2]
+    if any(i>=2*len(MODELS) for i in only):
+        raise ValueError('Valid chassis IDs are 0, 1 and 2, and 3 to 5 for local designs.')
+    if any(i>=len(MODELS) for i in only):
+        # Designs 3 to 5 are new bodies for the local cars in slots 0 to 2. They
+        # are sized from local-assets/cars at build time and are written there.
+        local=Path(__file__).with_name('coachwork_local.py')
+        exec(compile(local.read_text(encoding='utf-8'),str(local),'exec'))
+        if 'scene' in args:raise ValueError('The workshop scene holds the Verona cars only.')
+    save_scene=('low' not in args and all(i<len(MODELS) for i in only) and
+                ((not preview and len(only)==len(MODELS)) or 'scene' in args))
+    for i in only:
+        if 'body' not in args:build(i,True)
+        if 'low' not in args:build(i,False)
+    if save_scene:store_project()

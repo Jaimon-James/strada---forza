@@ -40,11 +40,15 @@ for(const {id,slot} of cars){
   if(spec.slot!==slot)problems.push(`${where}: spec.json is for slot ${spec.slot}`)
   let body='Verona body'
   const file=spec.model?.body
+  // A model you supplied is rebuilt by the importer; a designed body by its design.
+  const imported=file==='model'
+  const rebuild=imported?`blender -b --factory-startup --python art/coachwork.py -- import ${slot}`:
+    `blender -b --factory-startup --python art/coachwork.py -- ${3+slot}`
   if(file){
     const files=['.car','-lite.car','.json'].map(end=>new URL(`${id}/${file}${end}`,root))
     const missing=files.filter(url=>!existsSync(url))
     if(missing.length){
-      problems.push(`${where}: ${missing.map(url=>url.pathname.split('/').pop()).join(', ')} missing. Run blender -b --factory-startup --python art/coachwork.py -- ${3+slot}`)
+      problems.push(`${where}: ${missing.map(url=>url.pathname.split('/').pop()).join(', ')} missing. Run ${rebuild}`)
     }else{
       const info=read(files[2])
       body=`${info.design}${info.paint?` in ${info.paint.name}`:''}`
@@ -56,9 +60,12 @@ for(const {id,slot} of cars){
       }
       // A newer generator means the body on disk may not be the current design.
       const built=Math.min(...files.map(time))
-      for(const source of ['coachwork.py','coachwork_local.py']){
-        if(time(new URL(source,art))>built){
-          notes.push(`${where}: art/${source} changed after ${info.design} was built. To rebuild: blender -b --factory-startup --python art/coachwork.py -- ${3+slot}, then node tools/forza-to-strada.mjs`)
+      const sources=imported?[['art/coachwork.py',new URL('coachwork.py',art)],['art/import_glb.py',new URL('import_glb.py',art)],
+        [`forza/converted/${id}.glb`,new URL(`../forza/converted/${id}.glb`,art)]]:
+        [['art/coachwork.py',new URL('coachwork.py',art)],['art/coachwork_local.py',new URL('coachwork_local.py',art)]]
+      for(const [name,url] of sources){
+        if(existsSync(url)&&time(url)>built){
+          notes.push(`${where}: ${name} changed after ${info.design} was built. To rebuild: ${rebuild}, then node tools/forza-to-strada.mjs`)
           break
         }
       }

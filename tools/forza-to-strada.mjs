@@ -402,10 +402,14 @@ async function main(){
   const index=[]
   for(const [i,hand] of CARS.entries()){
     let def=convertCar(raws[i],hand,factors)
-    const sidecar=join(out,def.id,'body.json')
-    if(existsSync(sidecar)){
-      def=applyBody(def,JSON.parse(readFileSync(sidecar,'utf8')))
-      console.log(`  ${def.id}: using its own body (${sidecar})`)
+    // A model you supplied (art/import_glb.py) comes before a designed body
+    // (art/coachwork_local.py). Its sidecar is the source of the hard points.
+    for(const file of ['model','body']){
+      const sidecar=join(out,def.id,file+'.json')
+      if(!existsSync(sidecar))continue
+      def=applyBody(def,JSON.parse(readFileSync(sidecar,'utf8')),file)
+      console.log(`  ${def.id}: using its own ${file==='model'?'model':'body'} (${sidecar})`)
+      break
     }
     const d=derive(def)
     console.log(`\nslot ${hand.slot}: ${def.make} ${def.displayName} (${def.id}), ${def.year}, ${def.description}`)

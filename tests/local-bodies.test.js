@@ -52,7 +52,10 @@ test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>
       const {min:lo,max:hi}=data.body.boundingBox
       near(hi.z,spec.dimensions.tail,.03,what+' tail')
       near(-lo.z,spec.dimensions.nose,.03,what+' nose')
-      near(hi.x,-lo.x,.002,what+' symmetry')
+      // A designed body is exactly symmetric; a model you supplied may not
+      // be (two different mirrors, say), within a few centimetres.
+      const designed=info.source!=='model'
+      near(hi.x,-lo.x,designed?.002:.03,what+' symmetry')
       // A mirror reaches past the bodywork beneath it by its arm and housing.
       // Measured locally: a design's wing may swell to full width under it.
       const [,y0,y1,z0,z1]=info.housing,q=data.body.attributes.position
@@ -63,8 +66,10 @@ test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>
         if(y>=y0-.02&&y<=y1+.02)mirror=max(mirror,x)
         else if(y>.3&&y<y0-.06)side=max(side,x)
       }
-      assert.ok(mirror-side>.08&&mirror-side<.2,`${what}: mirror reaches ${(mirror-side).toFixed(3)} m past the body beneath it`)
-      assert.ok(lo.y>.1,what+' ground clearance')
+      if(designed)assert.ok(mirror-side>.08&&mirror-side<.2,`${what}: mirror reaches ${(mirror-side).toFixed(3)} m past the body beneath it`)
+      else assert.ok(mirror-side>.01,`${what}: the mirror housing holds no mirror`)
+      // A model keeps its own stance: only its splitter may sit this low.
+      assert.ok(lo.y>(designed?.1:.03),what+' ground clearance')
       let roof=0
       const p=data.body.attributes.position
       for(let k=0;k<p.count;k++)if(abs(p.getX(k))<.05&&abs(p.getZ(k))<.4)roof=max(roof,p.getY(k))
@@ -74,8 +79,13 @@ test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>
   }
 })
 
-test('Every tyre sits inside the body and clear of its arch',{skip},()=>{
-  for(const {info,full:data} of models){
+// The two tests below check the rules a designed body is drawn to. A model
+// you supplied keeps its own wheel arches and stance.
+const designs=models.filter(({info})=>info.source!=='model')
+const skipDesigns=skip||(designs.length?false:'no designed body')
+
+test('Every tyre sits inside the body and clear of its arch',{skip:skipDesigns},()=>{
+  for(const {info,full:data} of designs){
     const rim=data.wheel.attributes.position,p=data.body.attributes.position
     let half=0
     for(let j=0;j<rim.count;j++)half=max(half,abs(rim.getX(j)))
@@ -112,13 +122,20 @@ test('Headlamps, tail, brake and reversing lamps and the plate sit where the sha
         if(tag===8)side.add('brake')
         if(tag===9)side.add('tail')
       }
-      for(const side of found)assert.deepEqual(side,new Set(['plate','headlamp','reverse','brake','tail']),info.design)
+      // A model you supplied carries no Strada registration plate. Its tail
+      // lamps may also be its brake lamps: the tail finish brightens under
+      // braking, so a separate brake-only finish is optional there.
+      const model=info.source==='model'
+      for(const side of found){
+        if(model&&side.has('tail'))side.delete('brake')
+        assert.deepEqual(side,new Set(model?['headlamp','reverse','tail']:['plate','headlamp','reverse','brake','tail']),info.design)
+      }
     }
   }
 })
 
-test('Tyre shoulders clear the fenders of each own body under braking and full lock',{skip},t=>{
-  for(const {info,full:data} of models){
+test('Tyre shoulders clear the fenders of each own body under braking and full lock',{skip:skipDesigns},t=>{
+  for(const {info,full:data} of designs){
     const car=new Motor(data,{},'',0),measure=makeGauge(data,info.frontHub),s=new Drive()
     const axles=[{count:0,over:0},{count:0,over:0}],relative=new Matrix4()
     s.trafficEnabled=false
