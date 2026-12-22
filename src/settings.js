@@ -17,7 +17,7 @@ export const groups=[
     ['fullscreen','Fullscreen','Use the entire screen when supported by the browser.']
   ]],
   ['Driving',[
-    ['assist','Handling','Tour helps you hold a line. Sport gives the rear wheels more freedom to slide.'],
+    ['assist','Handling','Tour helps you hold a line. Sport gives the rear wheels more freedom to slide. Off leaves every bend to you.'],
     ['gearbox','Transmission','Shift manually with paddles or let the gearbox choose.'],
     ['traffic','Road traffic','Add passing cars and oncoming traffic in free drive.'],
     ['rival','Time trial rival','Follow your best run or the reference car.'],

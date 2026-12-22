@@ -102,6 +102,7 @@ function extras(car){
     extra.balance=balanceFor(share/weight,(1-share)/(1-weight),track.front,track.rear)
   }
   if(car.suspension.bodyDamping!==1)extra.damping=car.suspension.bodyDamping
+  if(car.steering.speedSensitive===true)extra.speedSteer=true
   // Effective mass of the spinning parts, per gear, as a factor on the car's
   // mass: 1 + (I_crank × (ratio / r)² + 4 × I_wheel / r²) / m.
   const crank=car.drivetrain.rotatingInertia??0,wheel=car.tyres.wheelInertia??0

@@ -177,9 +177,19 @@ export function resetChassis(s){
 // Coordinates use forward and right. Positive yaw and wheel lock turn right.
 // Relative yaw rotates the body from the centreline tangent. Turning on a
 // banked curve changes this tangent even with both wheels pointed straight.
+// Speed-sensitive steering (setup.speedSteer, a car's steering.speedSensitive).
+// Above STEER_CALM_FROM the wheel turns in more slowly, down to
+// 1 - STEER_CALM of its rate by STEER_CALM_TO (m/s), so a tap at speed is a
+// small correction. Over the same range, full lock comes to ask for the
+// tyres' own grip plus STEER_DOWNFORCE of what downforce adds; the rest
+// stays as margin. Below STEER_CALM_FROM the steering is unchanged.
+export const STEER_CALM=.55,STEER_CALM_FROM=22,STEER_CALM_TO=70,STEER_DOWNFORCE=.5
+
 export function stepChassis(s,input,dt){
   const cfg=setup[s.carId],car=lineup[s.carId]
   const auto=s.autopilot,tour=s.assist==='tour'
+  // Off: no road following and no straightening. Cruise still steers.
+  const free=s.assist==='off'&&!auto
   const pilot=auto||tour
   const hand=s.wrecked?0:clamp(+input.hand||0,0,1)
   const turn=s.wrecked?0:clamp(+input.turn||0,-1,1)
@@ -188,7 +198,8 @@ export function stepChassis(s,input,dt){
   s.throttle=damp(s.throttle,gas,gas>s.throttle?19:31,dt)
   s.hand=damp(s.hand,hand,hand>s.hand?13:8,dt)
   s.brake=damp(s.brake,stop,26,dt)
-  s.angle=damp(s.angle,turn,auto?19:turn===0?13.4:turn*s.angle<0?11.2:7.8,dt)
+  const calmAt=cfg.speedSteer?smooth(STEER_CALM_FROM,STEER_CALM_TO,abs(s.vel)):0
+  s.angle=damp(s.angle,turn,auto?19:turn===0?13.4:turn*s.angle<0?11.2:7.8*(1-STEER_CALM*calmAt),dt)
   const u=s.vel,v=s.sideVel,r=s.rot,speed=abs(u)
   const slope=grade(s.d)
   const incline=bank(s.d)-.00234*s.l
@@ -226,14 +237,15 @@ export function stepChassis(s,input,dt){
   const beta=atan2(v,max(2.4,speed))
   const course=s.yaw+dir*beta
   const reverse=dir<0
-  const inputMax=min(speed*.887*cfg.lock/cfg.wb,grip*(pilot?1.06:1.2)/max(3,speed))
+  const asked=cfg.speedSteer?grip*(1-(1-STEER_DOWNFORCE)*calmAt*(1-GRAVITY*s.normalG/g)):grip
+  const inputMax=min(speed*.887*cfg.lock/cfg.wb,asked*(pilot?1.06:1.2)/max(3,speed))
   const preview=curve(s.d+u*(auto ? .138:.103))
   // Timed sectors deliberately leave most of each turn to the driver.
-  const feed=auto?1:s.racing?(tour ? .281:.143):(tour ? .889:.436)
+  const feed=auto?1:free?0:s.racing?(tour ? .281:.143):(tour ? .889:.436)
   const rFeed=preview*u*feed/max(.82,1-s.l*preview)
   const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
   const headingError=clamp(course,-.47,.47)
-  const aimAssist=reverse?0:(rFeed-straighten*headingError)
+  const aimAssist=reverse||free?0:(rFeed-straighten*headingError)
   const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)

@@ -344,7 +344,9 @@ export function convertCar(raw,hand,factors){
       cooling:{...verona.brakes.cooling},fade:{...verona.brakes.fade}
     },
     aero:{liftArea:round(liftAreaFor(factors.AERO_SCALE*downforce,mass)),activeWing:false},
-    steering:{maxAngle:verona.steering.maxAngle},
+    // Their downforce gives far more grip at speed than Strada's steering
+    // was tuned for, so their steering is speed-sensitive (STEER_CALM).
+    steering:{maxAngle:verona.steering.maxAngle,speedSensitive:true},
     performance:{topSpeed:hand.reference?.topSpeed??car.SimTopSpeed},
     audio:{
       character:base,lag:audio.lag,turbo:natural?0:breath.audio.turbo,

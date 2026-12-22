@@ -30,6 +30,10 @@ const saveKey='strada-passo-sera-1'
 // apart from the Verona car's: the save stores it under ownPaints by design,
 // and paints[] keeps the Verona choice, so ?verona finds its colours as left.
 let veronaPaints=lineup.map((c,i)=>ownPaint[i]?.verona??c.tint)
+// Your private copy (dev game or private build, src/cars/local.js) starts
+// with the steering assist off. Vite writes these as constants, so the
+// public build keeps Tour.
+const privateCopy=!!(import.meta.env?.DEV||import.meta.env?.MODE==='private')
 function stored(p){
   if(!ownPaint.some(Boolean))return p
   const out={...p,paints:[...p.paints],ownPaints:{...p.ownPaints}}
@@ -41,7 +45,7 @@ function stored(p){
 }
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:privateCopy?2:0,offDefault:privateCopy,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor()),keys:freshKeys()
   }
@@ -49,7 +53,7 @@ function settings(){
   let data
   try{data=JSON.parse(localStorage.getItem(saveKey))}catch{}
   if(!data)return p
-  const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
+  const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:2,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
   for(const key in p){
     const value=data[key]
     if(typeof value==='boolean'&&typeof p[key]==='boolean')p[key]=value
@@ -58,6 +62,9 @@ function settings(){
       else p[key]=clamp(value,0,key==='best'?1e6:1)
     }
   }
+  // Turn the assist off once in a private copy saved before Off existed;
+  // after that the saved choice stands.
+  if(privateCopy&&data.offDefault!==true){p.assist=2;p.offDefault=true}
   p.paints=p.paints.map((col,i)=>normalizedPaint(colours,col,data.paints?.[i]))
   p.designs=lineup.map((_,i)=>designFor(data.designs?.[i]))
   p.keys=savedKeys(data.keys)
@@ -264,7 +271,7 @@ export class Strada {
     g.cockpit.imperial=!!p.imperial
     g.cockpit.hands=p.hands
     this.quality()
-    s.assist=p.assist?'sport':'tour'
+    s.assist=['tour','sport','off'][p.assist]??'tour'
     s.manual=p.gearbox===1
     if(!s.manual)s.request=0
     if(!s.competing)s.difficulty=p.difficulty

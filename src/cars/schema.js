@@ -34,7 +34,9 @@
  * @property {CarBrakes} brakes
  * @property {{liftArea:number,activeWing?:boolean}} aero  Downforce area ClA in m².
  *   activeWing: the rear wing extends with speed and tilts under braking (the Corsa's).
- * @property {{maxAngle:number}} steering  Maximum road-wheel angle in rad.
+ * @property {{maxAngle:number,speedSensitive?:boolean}} steering  Maximum road-wheel angle in rad.
+ *   speedSensitive: the wheel turns in more slowly at speed and full lock asks
+ *   for less of the downforce's grip (src/chassis.js, STEER_CALM).
  * @property {{topSpeed:number}} performance  Top speed in m/s. Strada derives drag from it.
  * @property {CarAudio} audio
  * @property {string[]} estimated      Fields whose values are estimated, scaled or back-computed.
@@ -211,6 +213,7 @@ export function validateCar(car){
   number('aero.liftArea',x=>finite(x)&&x>=0,'zero or more (m²)')
   need(car.aero.activeWing===undefined||typeof car.aero.activeWing==='boolean','aero.activeWing must be true or false')
   number('steering.maxAngle',x=>finite(x)&&x>0&&x<1,'an angle in rad')
+  need(car.steering?.speedSensitive===undefined||typeof car.steering.speedSensitive==='boolean','steering.speedSensitive must be true or false')
   number('performance.topSpeed',x=>finite(x)&&x>20&&x<150,'a top speed in m/s')
 
   const audio=car.audio
