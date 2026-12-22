@@ -95,9 +95,11 @@ export function powerBank(rate){
     }
     return {pipe:tune(pipe,.00101),edge:tune(edge,.000811),intake:tune(intake,.000638)}
   }
+  // Tract shapes follow the sound character (0 to 2), not the garage slot.
   for(const [id,m] of models.entries()){
-    m.port=[response(m,-1,id),response(m,1,id)]
-    m.near=Math.round(rate*(id===1?.000093:.000136))
+    const kind=soundCharacters[id]
+    m.port=[response(m,-1,kind),response(m,1,kind)]
+    m.near=Math.round(rate*(kind===1?.000093:.000136))
     m.id=id
   }
   return models
@@ -175,6 +177,9 @@ export class PowerUnit{
   select(id){
     const car=this.car=this.cars[id]||this.cars[0]
     this.carId=car.id
+    // The character (0 to 2) by its name, which travels in the bank: this
+    // class runs in the audio worklet, where no module names are in scope.
+    this.kind=Math.max(0,['6S','R','82'].indexOf(car.name))
     this.cyl=0
     this.next=this.cycle*car.spacing.length
     this.charge=0;this.gate=0;this.turbine=0;this.turbo=0
@@ -184,7 +189,7 @@ export class PowerUnit{
     this.flap=0
   }
   fire(at,rpm,gain,load,edge,cut,wear,over,phase){
-    const engine=this.car,id=this.carId
+    const engine=this.car,id=this.kind
     const k=this.cyl,side=k&1,{pipe,edge:bark,intake}=engine.port[side]
     // Consecutive cylinders share pressure in the plenum. Small
     // differences in charge, runner length and flame travel survive the
@@ -232,7 +237,7 @@ export class PowerUnit{
     this.cyl=(k+1)%engine.spacing.length
   }
   process(L,R,x,dx){
-    const n=L.length,dt=this.dt,w=this.sine,m=this.car,id=this.carId
+    const n=L.length,dt=this.dt,w=this.sine,m=this.car,id=this.kind
     const count=m.spacing.length
     let rpm=x[0],gas=x[1],torque=x[2],speed=x[3],cut=x[9],wear=x[102]
     let live=x[10],hear=x[19],front=x[34],cab=x[14],reverse=x[13],tc=x[33]

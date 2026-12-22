@@ -24,8 +24,9 @@ console.warn=warn
 // These modules size their tables by the lineup when they load.
 const {firstTraffic,isTraffic,variantAt,fetchFleet}=await import('../src/fleet.js')
 const {vehicleData}=await import('../src/motor.js')
-const {powerBank}=await import('../src/sonic-power.js')
+const {powerBank,PowerUnit}=await import('../src/sonic-power.js')
 const {trafficBank}=await import('../src/sonic-traffic.js')
+const {engineBank,MotorSynth}=await import('../src/engine.js')
 const {drawGrid}=await import('../src/race.js')
 const {Drive}=await import('../src/drive.js')
 const {GhostLine,Recorder}=await import('../src/trial.js')
@@ -81,6 +82,50 @@ test('Racer and traffic sounds have one entry per body id',()=>{
   const bank=trafficBank(48000,powerBank(48000))
   assert.equal(bank.length,firstTraffic+3)
   for(const model of bank)assert(model.port.length&&model.spacing.length)
+})
+
+// Runs the engine synth for one car at 4000 rpm and part throttle.
+function render(synth,slot,packet=synth.target.slice()){
+  packet[29]=slot;packet[0]=4000;packet[1]=.8
+  synth.set(1);synth.set(packet)
+  const L=new Float32Array(128),R=new Float32Array(128)
+  let bad=0,peak=0
+  for(let block=0;block<120;block++){
+    synth.process(L,R)
+    for(const v of [...L,...R]){if(!Number.isFinite(v))bad++;else peak=Math.max(peak,Math.abs(v))}
+  }
+  return {bad,peak}
+}
+
+test('Every car in a larger garage makes sound with its own character\'s cabin',()=>{
+  const bank=engineBank(48000)
+  assert.equal(bank.cars.length,lineup.length)
+  for(const slot of lineup.keys()){
+    const synth=new MotorSynth(48000,bank),{bad,peak}=render(synth,slot)
+    assert.equal(bad,0,'slot '+slot)
+    assert.ok(peak>.01,'slot '+slot+' is silent')
+    assert.equal(synth.kind,soundCharacters[slot],'slot '+slot)
+    assert.equal(synth.power.kind,soundCharacters[slot],'slot '+slot)
+    assert.ok(!synth.faults,'slot '+slot+' needed a recovery')
+  }
+})
+
+test('A non-finite sample is dropped and the engine fades back in',()=>{
+  // An engine voice that goes bad once, as the added cars' cabin did.
+  class Faulty extends PowerUnit{
+    process(L,R,x,dx){super.process(L,R,x,dx);if(!this.failed){this.failed=true;L[5]=NaN}}
+  }
+  const synth=new MotorSynth(48000,engineBank(48000),Faulty)
+  const packet=synth.target.slice()
+  packet[0]=4000;packet[1]=.8
+  synth.set(1);synth.set(packet)
+  const L=new Float32Array(128),R=new Float32Array(128)
+  synth.process(L,R)
+  assert.equal(synth.faults,1)
+  assert.ok([...L,...R].every(v=>v===0))
+  const {bad,peak}=render(synth,4)
+  assert.equal(bad,0)
+  assert.ok(peak>.01)
 })
 
 test('Each race draws five different opponents from the whole lineup',()=>{

@@ -20,6 +20,8 @@ export class MotorSynth{
     this.cars=bank.cars
     this.id=0
     this.power=new Power(sampleRate,bank)
+    // The cabin follows the car's sound character (0 to 2), not its slot.
+    this.kind=this.power.kind??0
     this.surface=new Surface(sampleRate,bank)
     this.traffic=new Traffic(sampleRate,bank)
     this.weather=new Weather(sampleRate,bank)
@@ -63,6 +65,7 @@ export class MotorSynth{
     if(id!==this.id&&this.cars[id]){
       this.id=id
       this.power.select(id)
+      this.kind=this.power.kind??0
     }
     this.target.set(data)
   }
@@ -106,7 +109,7 @@ export class MotorSynth{
     this.surface.add(L,R,x,dx)
     this.traffic.add(L,R,x,dx,t)
     let cab=x[14],j=this.tap
-    const id=this.id,glass=this.pGlass[id]
+    const id=this.kind,glass=this.pGlass[id]
     const earL=this.earL,earR=this.earR,mask=this.mask
     const absorption=id===0?.861:id===1?.772:.717
     for(let i=0;i<n;i++){
@@ -140,12 +143,23 @@ export class MotorSynth{
     this.field.add(L,R,x,dx,start,this.envelope)
     // Leave room for contacts and the score during a multi-car pileup.
     // A soft knee keeps the fallback AudioBuffer inside nominal range.
+    let finite=true
     for(let i=0;i<n;i++){
       const l=Math.abs(L[i])-.681,r=Math.abs(R[i])-.681
       if(l>0)L[i]=Math.sign(L[i])*(.681+l/(1+3.82*l))
       if(r>0)R[i]=Math.sign(R[i])*(.681+r/(1+3.82*r))
+      finite=finite&&Number.isFinite(L[i]+R[i])
     }
     for(let k=0;k<x.length;k++)x[k]+=dx[k]*n
+    // One non-finite sample stops every sound after it: the browser's
+    // filters keep it for good. Drop the block, restore any parameter that
+    // went bad and fade the voices back in from rest.
+    if(!finite){
+      this.faults=(this.faults||0)+1
+      for(let k=0;k<x.length;k++)if(!Number.isFinite(x[k]))x[k]=Number.isFinite(t[k])?t[k]:0
+      this.quiet()
+      L.fill(0);R.fill(0)
+    }
   }
 }
 
