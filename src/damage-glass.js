@@ -10,7 +10,9 @@ const smooth=(a,b,x)=>{
 // The STR1 sports cars have distinct bonded panes. The estates use
 // cross-sections instead, with extra glass in the roof, lamps and mirrors.
 // Label just the actual cabin panes once in the undeformed coordinates.
-export function prepareGlass({rest,normal,ids,scale,variant}){
+// kind: the row in the six fixed body tables (motor.js vehicleData); 3 to 5
+// are the traffic vehicles.
+export function prepareGlass({rest,normal,ids,scale,variant,kind=variant}){
   let table=tables.get(rest)
   if(table)return table
   const label=new Uint8Array(rest.length/3),vertices=[[],[],[],[]]
@@ -18,10 +20,10 @@ export function prepareGlass({rest,normal,ids,scale,variant}){
     label[i]=slot+1
     vertices[slot].push(i*3)
   }
-  if(variant>=3){
-    const lower=[.945,1.036,.994][variant-3]??.945
-    const front=[-.115,-.175,-.44][variant-3]??-.115
-    const rear=[1.612,1.667,1.928][variant-3]??1.612
+  if(kind>=3){
+    const lower=[.945,1.036,.994][kind-3]??.945
+    const front=[-.115,-.175,-.44][kind-3]??-.115
+    const rear=[1.612,1.667,1.928][kind-3]??1.612
     for(let i=0,j=0;i<label.length;i++,j+=3){
       if(ids[i*2]!==1||rest[j+1]<lower||abs(rest[j])>.915)continue
       if(abs(normal[j])>.535*scale&&abs(rest[j])>.511)mark(i,rest[j]<0?2:3)

@@ -57,7 +57,7 @@ test('The validator explains what is wrong',()=>{
   assert.deepEqual(validateCar(car),['brakes section is missing'])
   car.brakes=clone(cars[0].brakes)
   const problems=validateCar(car)
-  for(const expected of ['slot must be 0, 1 or 2','mass.frontShare must be a fraction',
+  for(const expected of ['only local cars add slots after 2','mass.frontShare must be a fraction',
     'drivetrain.gearRatios must fall from first to top gear','audio.teeth must have one value per forward gear',
     'audio.gain must have one value per cylinder','model axles must lie one wheelbase apart (within 5 cm)'])
     assert.ok(problems.includes(expected),'missing: '+expected+' in '+problems.join('; '))

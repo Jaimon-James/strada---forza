@@ -1,13 +1,15 @@
 // Audible traffic shares the three exhaust designs with the player. A
 // shorter, band-limited mono response is enough at road distances. The
 // Viaggio estate, SUV and van use longer silencers and lower redlines.
+// One entry per body id (fleet.js): each garage car, then the three local
+// traffic vehicles, which borrow cars 0, 2 and 2.
 export function trafficBank(rate,cars){
   const models=[]
   const length=Math.ceil(.0126*rate)
-  for(let id=0;id<6;id++){
-    const m=cars[[0,1,2,0,2,2][id]]
-    const local=id>2
-    const stretch=[1,1,1,1.126,1.26,1.013][id]
+  for(let id=0;id<cars.length+3;id++){
+    const local=id>=cars.length,k=id-cars.length
+    const m=cars[local?[0,2,2][k]:id]
+    const stretch=local?[1.126,1.26,1.013][k]:1
     const g=1-Math.exp(-2*Math.PI*(local?1312:4652)/rate)
     const port=m.port.map(({pipe,edge,intake})=>{
       const soft=new Float32Array(length),open=new Float32Array(length)
@@ -33,7 +35,7 @@ export function trafficBank(rate,cars){
     })
     models.push({
       scale:m.scale*(local?.68:1),
-      spacing:id===3||id===5?[1,1,1,1]:id===4?[1,1,1,1,1,1]:m.spacing,
+      spacing:local&&k!==1?[1,1,1,1]:local?[1,1,1,1,1,1]:m.spacing,
       gain:m.gain,port
     })
   }

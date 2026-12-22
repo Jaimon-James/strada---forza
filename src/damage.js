@@ -178,7 +178,7 @@ function sourceOf(data,body=data.body){
   const {position,normal,finish}=body.attributes
   return {rest:position.array,normal:normal.array,ids:finish.array,
     idx:body.index.array,scale:normal.normalized?32767:1,
-    front:data.front,rear:data.rear,variant:data.variant??data.id,housing:data.local?.housing}
+    front:data.front,rear:data.rear,variant:data.variant??data.id,kind:data.kind??data.variant??data.id,housing:data.local?.housing}
 }
 
 // Populate only immutable model lookups. A garage car or parked traffic

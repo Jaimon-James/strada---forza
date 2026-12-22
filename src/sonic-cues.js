@@ -2,6 +2,7 @@ import {makeContacts} from './sonic-foley.js'
 import {contactFrame} from './damage-core.js'
 import {crossing} from './bays.js'
 import {setup} from './chassis.js'
+import {soundCharacters} from './cars/index.js'
 import {bridges,clamp,random,ranges,smooth} from './route.js'
 import {railAt} from './sonic-state.js'
 
@@ -215,7 +216,8 @@ export class AcousticCues{
     }
   }
   shift(delta,p){
-    const up=delta>0,id=p[29]
+    // p[29] is the garage slot; the shift sound follows its engine character.
+    const up=delta>0,id=soundCharacters[p[29]]??p[29]
     const len=up?[.151,.092,.243][id]:.126
     const load=.36+.26*p[1]+.316*p[2]+.155*p[3]
     const pitch=(id===2?.883:id===1?1.124:1)*(.957+.087*this.rng())
@@ -272,7 +274,7 @@ export class AcousticCues{
     const compression=clamp(Math.sqrt(plastic/154000),0,1)
     const force=(.08+.624*f+.296*compression)*(1-.37*shear)
     const rail=!data.traffic&&railAt(state.d??0,side)
-    const pitch=(.926+r()*.154)*(state.packet[29]===2?1.096:1)
+    const pitch=(.926+r()*.154)*((soundCharacters[state.packet[29]]??state.packet[29])===2?1.096:1)
     const panel=(.912+.149*r())*(1-.114*abs(nz))
     const late=.008+r()*.025
     // contactFrame is shared with body damage. Only normal compression

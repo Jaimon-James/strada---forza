@@ -26,9 +26,14 @@ export const activeWings=cars.map(car=>car.aero.activeWing===true)
 export const bodies=[]
 
 // Puts a car into its slot, replacing every derived table entry in place so
-// that modules holding these arrays see the change.
+// that modules holding these arrays see the change. A slot past the end adds
+// a car; one that would leave a gap takes the next free slot instead.
 export function applyCar(car){
   assertCar(car)
+  if(car.slot>cars.length){
+    console.warn(`${car.id} asks for slot ${car.slot}; it takes slot ${cars.length}, the next free one.`)
+    car={...car,slot:cars.length}
+  }
   const slot=car.slot,d=derive(car)
   cars[slot]=car
   lineup[slot]=d.lineup
@@ -41,6 +46,7 @@ export function applyCar(car){
   engineSounds[slot]=d.sound
   soundCharacters[slot]=car.audio.character
   activeWings[slot]=car.aero.activeWing===true
+  return slot
 }
 
 // Local only: private cars converted from your own game files

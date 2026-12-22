@@ -4,6 +4,8 @@ import {advanceWiper} from './cockpit-weather.js'
 import {Roadside} from './sonic-sites.js'
 import {altitude,bank,blend,bridges,clamp,forests,mix,noise,smooth,terrainHeight,towns,tunnelShade} from './route.js'
 import {railKind} from './rails.js'
+import {soundCharacters} from './cars/index.js'
+import {firstTraffic} from './fleet.js'
 
 const {abs,max,min,hypot,floor}=Math
 // Ordinary traffic has a cruise controller and no simulated transmission.
@@ -13,7 +15,8 @@ const commuter=[
   {redline:6040,gears:[48,77,116,156,213,263]},
   {redline:4680,gears:[36,63,97,135,174,208]}
 ]
-const cylinders=[6,10,6,4,6,4]
+// By Verona engine character, then by traffic vehicle.
+const cylinders=[6,10,6],commuterCylinders=[4,6,4]
 const listenerGain=[1,.872,.823,.72,.92]
 // Basins are set back from the chapels and clock towers in villages.js.
 const basins=[[3356.438,1],[8208.227,-1],[10912.227,1],[21768.438,-1]]
@@ -282,17 +285,17 @@ export class SonicState{
       const rush=clamp(hypot(vz-forward,vx-s.lat)/85,0,1.56)
       const pan=clamp(sideways/(hypot(sideways,ahead*.32)+.826),-.86,.86)
       const id=t.variant??t.id
-      const local=id>2
+      const local=id>=firstTraffic,j=id-firstTraffic
       const gas=clamp(t.driveLoad??t.throttle??.16,0,1)
       let rpm=t.rpm
       if(!rpm){
-        const cfg=local?commuter[id-3]:setup[id]
+        const cfg=local?commuter[j]:setup[id]
         const speed=abs(t.speed)*3.6
         let ratio=this.gears[i]
         while(ratio+1<cfg.gears.length&&speed>cfg.gears[ratio]*(.51+.35*gas))ratio++
         while(ratio>0&&speed<cfg.gears[ratio-1]*(.34+.281*gas))ratio--
         this.gears[i]=ratio
-        rpm=max((id===5?738:815)+gas*614,speed/cfg.gears[ratio]*cfg.redline)
+        rpm=max((local&&j===2?738:815)+gas*614,speed/cfg.gears[ratio]*cfg.redline)
       }
       const fraction=t.shiftLength>0?t.shift/t.shiftLength:0
       const cut=smooth(1,.77,fraction)*smooth(.03,.59,fraction)
@@ -300,7 +303,7 @@ export class SonicState{
       const falloff=(1-smooth(53,91,dist))/(1+(dist/6.56)**1.62)
       const tail=clamp(dz*inv*facing,-1,1)
       p[k]=(.288+.227*p[110]+.116*load+.21*rush)*falloff*(1+.133*tail)*(1-.19*cut)
-      p[k+1]=clamp(rpm,620,8900)*cylinders[id]/120*doppler
+      p[k+1]=clamp(rpm,620,8900)*(local?commuterCylinders[j]:cylinders[soundCharacters[id]]??6)/120*doppler
       p[k+2]=pan
       p[k+3]=.81*rush+.49*min(1.37,abs(t.speed)/65)
       p[q]=id

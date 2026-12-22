@@ -13,7 +13,9 @@ export async function loadLocalCars(apply,bodies=[]){
   }catch{
     return []
   }
-  const loaded=[]
+  // Read every spec first, then fill the slots in order: a car past slot 2
+  // adds a slot (applyCar), and one that fails leaves no gap.
+  const found=[]
   for(const entry of index.cars??[]){
     try{
       const response=await fetch(`/local-assets/cars/${entry.id}/spec.json`,{cache:'no-store'})
@@ -28,8 +30,16 @@ export async function loadLocalCars(apply,bodies=[]){
         if(!sidecar.ok)throw new Error(`body sidecar HTTP ${sidecar.status}; rebuild with art/coachwork_local.py`)
         body={url,info:await sidecar.json()}
       }
-      apply(car)
-      if(body)bodies[car.slot]=body
+      found.push({entry,car,body})
+    }catch(error){
+      console.warn(`Local car ${entry.id} was not loaded: ${error.message}`)
+    }
+  }
+  const loaded=[]
+  for(const {entry,car,body} of found.sort((a,b)=>a.car.slot-b.car.slot)){
+    try{
+      const slot=apply(car)??car.slot
+      if(body)bodies[slot]=body
       loaded.push(entry.id+(body?` (${body.info.design} body)`:''))
     }catch(error){
       console.warn(`Local car ${entry.id} was not loaded: ${error.message}`)

@@ -7,6 +7,7 @@ import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr} from './route.js
 import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
 import {compass} from './navigation.js'
 import {keyName} from './keymap.js'
+import {cars} from './cars/index.js'
 export {dial}
 const $=id=>document.getElementById(id)
 const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
@@ -134,7 +135,7 @@ export class HUD{
       // The Corsa and Falco show the route on their passenger-side
       // display. Keep the HUD map on the classic car and on narrow views
       // where the in-dash display is outside the camera's field of view.
-      const onDash=!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
+      const onDash=!this.dialVisible&&(cars[s.carId]?.cockpit??s.carId)!==2&&this.wideCabin.matches
       if(this.mapFrame.hidden!==onDash)this.mapFrame.hidden=onDash
       if(!this.compact&&!onDash)this.drawMap(s,dest)
       this.nextMap=now+48

@@ -21,7 +21,7 @@ function coverage(speed,radius,count,split){
 }
 
 export function attachRolling(car){
-  const {params,data}=car,id=data.variant??data.id
+  const {params,data}=car,id=data.kind??data.variant??data.id
   const [verona,veronaWidth,count]=profile[id]??profile[0]
   // An own body states its rim and tyre in its sidecar; the spoke count is the slot's.
   const lip=data.local?.wheel.rim??verona,width=data.local?.wheel.tyreHalf??veronaWidth

@@ -21,10 +21,22 @@ const cabins=[
   {roof:1.647,lip:.891,glass:-1.19,cowl:1.083,start:-.235,end:1.73,hatch:1.017,shoulder:3.52},
   {roof:1.742,lip:.873,glass:-1.69,cowl:1.066,start:-.51,end:2.035,hatch:.983,shoulder:4.87}
 ]
-const hulls=Array.from({length:6},(_,index)=>{
-  const id=index%3,{nose,tail}=setup[id]
-  const cabin=cabins[index-3]
-  const width=lineup[id].edge-.011,roof=cabin?.roof??[1.313,1.251,1.274][id]
+// A hull takes its length and width from the car in its garage slot, and
+// its shape constants from the Verona body family (data.id, 0 to 2). A
+// traffic vehicle (data.kind 3 to 5) also has its own cabin.
+const hulls=new Map()
+function hullFor(data){
+  const key=data.variant??data.id
+  if(!hulls.has(key)){
+    // Bodies from motor.js state kind; a bare id or variant of 3 to 5 is traffic.
+    const kind=data.kind??key,traffic=kind>=3,family=traffic?kind-3:data.id
+    hulls.set(key,buildHull(data.slot??family,family,traffic?cabins[kind-3]:undefined))
+  }
+  return hulls.get(key)
+}
+function buildHull(slot,id,cabin){
+  const {nose,tail}=setup[slot]
+  const width=lineup[slot].edge-.011,roof=cabin?.roof??[1.313,1.251,1.274][id]
   const shoulder=[.178,.137,.091][id]
   const planes=[]
   function plane(x,y,z,d){
@@ -57,7 +69,7 @@ const hulls=Array.from({length:6},(_,index)=>{
     clip(pillar*s,1,0,(cabin?1.025:.785)+width*pillar)
   }
   return {planes,roof}
-})
+}
 
 // Point velocity rather than centre velocity. A spinning car can be moving
 // forward while its tail sweeps across the road in the other direction.
@@ -178,8 +190,7 @@ class Sweep {
     const tracked=this.car===car&&this.state===state&&dt>0
     this.car=car
     this.state=state
-    const variant=car.data.variant>=3?car.data.variant:car.data.id
-    const hull=hulls[variant]??hulls[car.data.id]??hulls[0]
+    const hull=hullFor(car.data)
     this.planes=hull.planes
     this.roof=hull.roof
     const shell=car.shell

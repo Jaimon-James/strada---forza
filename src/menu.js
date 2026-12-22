@@ -1,6 +1,6 @@
 import {groups,preferenceRows,touchLabels,adjustVolume,lockReason} from './settings.js'
 import {qualityNames} from './fidelity.js'
-import {difficultyNames} from './race.js'
+import {difficultyNames,drawGrid} from './race.js'
 import {raceTable,raceResult} from './classification.js'
 import {icon,brand} from './icons.js'
 import {apertures,focusLabels,cabinFocus} from './lens.js'
@@ -153,7 +153,7 @@ export class Menu {
     this.root.className=page+(narrow?'':' wide')
     if(page==='photo'){
       this.photoIndex=this.app.prefs.camera===4?interiorFirst:0
-      this.orbit=photoView(this.photoIndex,this.app.state.carId)
+      this.orbit=photoView(this.photoIndex,cars[this.app.state.carId].cockpit)
     }else if(page==='garage'||page==='workshop'){
       if(!this.orbit?.garage)this.orbit={azimuth:.759,pitch:.205,radius:7.78,height:.66,fov:37,shift:.193,garage:true}
     }else if(page==='finish'){
@@ -258,9 +258,9 @@ export class Menu {
     if(this.page==='garage'){
       const paint=p.paints[s.carId]
       body='<div class="stack"><div class="kicker">'+cars[s.carId].make+' &nbsp; / &nbsp; '+car.year+'</div><div class="subhead">'+car.name+'</div><div class="detail">'+car.type+'</div>'+
-       stats([['Power',car.power+' hp'],['Curb weight',car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
+       stats([['Power',Math.round(car.power)+' hp'],['Curb weight',car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
        '<div class="kicker">'+colours[paint][0]+'</div><div class="swatches">'+paintChoices(s.carId).map(i=>{const [label,hex]=colours[i];return '<button data-action="paint-'+i+'" aria-label="'+label+'" title="'+label+'" class="swatch '+(i===paint?'on':'')+'" style="--color:'+hex+'"></button>'}).join('')+'</div>'+
-       lineup.map((v,i)=>row('car-'+i,v.name,'#0'+(i+1),s.carId===i?icon('check'):'')).join('')+
+       lineup.map((v,i)=>row('car-'+i,v.name,'#'+String(i+1).padStart(2,'0'),s.carId===i?icon('check'):'')).join('')+
        row('workshop','Customise','tune',icon('arrow',15))+'</div>'
       footer=hints(['decrease','Paint','←'],['increase','Paint','→'],['front','Rotate','C'],['back','Done','Esc'])
     }
@@ -519,7 +519,7 @@ export class Menu {
       if(this.page==='photo'){
         if(app.saving)return
         this.photoIndex=(this.photoIndex+1)%photoCount
-        this.orbit=photoView(this.photoIndex,s.carId,this.orbit)
+        this.orbit=photoView(this.photoIndex,cars[s.carId].cockpit,this.orbit)
         this.build()
       }else this.orbit.azimuth=Math.cos(this.orbit.azimuth)>0?2.385:.759
       app.invalidate();return
@@ -599,6 +599,7 @@ export class Menu {
       return
     }
     if(name==='travelNow'){app.restart(this.choice*STAGE,'drive');return}
+    if(name==='race')drawGrid()
     if(name==='garage')this.go(name,s.carId)
     else if(name==='trial'&&s.racing)this.go('endTrial')
     else this.go(name)

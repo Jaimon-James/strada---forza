@@ -176,7 +176,7 @@ export class Strada {
     const g=this.game,s=this.state
     g.scale=1;g.nature.density=1;g.resize()
     window.show=(d=0,style='afternoon',view=0,orb=null,l=1.38)=>{
-      s.select(g.car.data.id)
+      s.select(g.car.data.slot??g.car.data.id)
       s.weather=g.rig.weather
       s.reset(d);s.l=l;s.lamps=tunnelShade(d)
       g.rig.style=style;g.camIndex=view

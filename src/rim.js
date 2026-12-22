@@ -70,7 +70,7 @@ function fineWheel(source){
 // the same mesh back and forth. One cached geometry serves all four corners.
 export function selectRims(car){
   const {data,params,rims}=car
-  if(!data.lite||data.variant>=3)return
+  if(!data.lite||(data.kind??data.variant)>=3)return
   const eye=params.eyePos?.value
   const near=rims[0].geometry!==data.wheel
   const want=!!eye&&car.position.distanceToSquared(eye)<(near?289:169)

@@ -18,6 +18,7 @@ export const photoCount=photoLabels.length
 
 // Keep optical settings between positions but rebuild the pose so the
 // interior near plane, drag limits and eye never leak onto an outside shot.
+// model: the interior the car borrows (0 to 2).
 export function photoView(index,model,from){
   const optics={aperture:from?.aperture||0,focus:from?.focus||0}
   if(index<interiorFirst)return {...exterior[index],...optics,focus:optics.focus>1?0:optics.focus}

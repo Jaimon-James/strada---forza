@@ -13,6 +13,15 @@ export const raceGrid=[
   {name:'M. Gallo',carId:1,tint:2},
   {name:'A. Costa',carId:0,tint:6}
 ]
+// With more than three cars in the garage (the private build), each race
+// draws five different opponents from the whole lineup. The menu draws
+// them when it shows the grid, so the grid and the race agree.
+export function drawGrid(rng=Math.random){
+  if(lineup.length<=3)return raceGrid
+  const pool=lineup.map((_,i)=>i)
+  for(const entry of raceGrid)entry.carId=pool.splice(Math.floor(rng()*pool.length),1)[0]
+  return raceGrid
+}
 
 // Reaction time in s, throttle limit, cornering and braking acceleration
 // in m/s², terminal speed in m/s. Pace depends only on the driver, road,

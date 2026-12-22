@@ -3,7 +3,7 @@ import {attachAero} from './aero.js'
 import {attachFlex} from './flex.js'
 import {setupArm,moveArm} from './wishbone.js'
 import {designFor,gridDesign,liveryShader} from './livery.js'
-import {localVehicles} from './fleet.js'
+import {localVehicles,firstTraffic} from './fleet.js'
 import {LENGTH} from './route.js'
 import {binary} from './asset.js'
 import {prepareCalipers,attachCalipers} from './calipers.js'
@@ -13,7 +13,7 @@ import {attachCabin,glazing} from './glazing.js'
 
 // Name, year, engine, power (hp), weight (kg), top speed (km/h), grip,
 // body half width (m) and default paint, derived from src/cars.
-import {lineup,bodies} from './cars/index.js'
+import {lineup,bodies,cars} from './cars/index.js'
 export {lineup}
 export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],
@@ -59,12 +59,19 @@ export function paint(p){
   const rgb=typeof p==='string'?p:colours[p][1]
   return new T.Color(rgb).convertLinearToSRGB()
 }
+// id is a body id (fleet.js): a garage slot, or a traffic vehicle after them.
+// The data says which: variant is the body id, slot the garage car whose
+// setup it uses, id the Verona body family (0 to 2) for family rules, kind
+// the row in the six fixed body tables (family, or 3 to 5 for traffic) and
+// cockpit the interior.
 export async function vehicleData(id,lite=false){
-  // A local car may bring its own body (dev builds only, see src/cars/local.js).
-  // Traffic variants 3 to 5 keep theirs.
-  const own=id<3?bodies[id]:undefined
+  const traffic=id>=firstTraffic,j=id-firstTraffic
+  // A local car may bring its own body (dev and private builds, see
+  // src/cars/local.js). Traffic vehicles keep theirs.
+  const own=traffic?undefined:bodies[id]
+  const packet=traffic?3+j:cars[id].model.packet
   const res=own?await fetch(own.url+(lite?'-lite':'')+'.car',{cache:'no-store'})
-    :await binary('./models/'+id+(lite?'-lite':'')+'.car')
+    :await binary('./models/'+packet+(lite?'-lite':'')+'.car')
   if(!res.ok) throw Error('Vehicle '+id+' unavailable')
   const buf=await res.arrayBuffer()
   if(new Uint32Array(buf,0,1)[0]!==0x31525453) throw Error('Invalid vehicle data')
@@ -90,10 +97,10 @@ export async function vehicleData(id,lite=false){
     g.computeBoundingSphere()
     return g
   }
-  const variant=id
-  const label=localVehicles[id-3]??lineup[id]?.name
-  return prepareCalipers({id:id%3,variant,label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group(),
-    local:own?.info})
+  const family=traffic?j:cars[id].model.shell
+  const label=traffic?localVehicles[j]:lineup[id].name
+  return prepareCalipers({id:family,variant:id,slot:traffic?j:id,kind:traffic?3+j:family,cockpit:traffic?j:cars[id].cockpit,
+    label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group(),local:own?.info})
 }
 const vertexShader=/*glsl*/`
 varying vec3 vLocal,vWorld,vNormal,vFace;

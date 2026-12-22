@@ -108,6 +108,7 @@ export class Duo{
     })
     this.refresh()
     try{
+      if(app.state.carId>2)await app.select(0)
       await l.begin(op,op==='create'?{host:this.host,replace,setup:{sector:this.sector,weather:p.weather,sky:p.sky,car:p.car}}:{})
       if(this.link!==l)return
       this.replace=false
@@ -271,7 +272,9 @@ export class Duo{
       this.busy=true
       if($('driveCode'))this.code=normalizeCode($('driveCode').value)
       this.refresh(true)
-      try{await a.select((a.state.carId+step+3)%3)}catch{this.notice='Car unavailable. Try again.'}
+      // The other game knows only the first three cars (road-pair.js readFrame).
+      const next=a.state.carId>2?(step>0?0:2):(a.state.carId+step+3)%3
+      try{await a.select(next)}catch{this.notice='Car unavailable. Try again.'}
       finally{this.busy=false}
     }
     if(name==='remember'){

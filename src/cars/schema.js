@@ -10,7 +10,9 @@
 /**
  * @typedef {object} CarDefinition
  * @property {string} id               Stable string id, e.g. 'verona-corsa-6s' or a Forza MediaName.
- * @property {0|1|2} slot              Garage slot. It also picks the cockpit, sound character and shell rules.
+ * @property {number} slot             Garage slot. Strada's cars hold 0 to 2; local cars may replace them
+ *   and add slots from 3 up, one after another. cockpit, audio.character and model.shell pick the
+ *   Verona interior, engine sound and body family a car borrows.
  * @property {'strada'|'local'} source 'strada' ships with the game; 'local' is private and dev-only.
  * @property {string} displayName
  * @property {string} make
@@ -149,7 +151,8 @@ export function validateCar(car){
   if(problems.length)return problems
 
   need(typeof car.id==='string'&&/^[\w.-]+$/.test(car.id),'id must be a word-like string')
-  need([0,1,2].includes(car.slot),'slot must be 0, 1 or 2')
+  need(Number.isInteger(car.slot)&&car.slot>=0&&car.slot<64,'slot must be a whole number from 0 to 63')
+  need(car.source==='local'||car.slot<3,'only local cars add slots after 2')
   need(['strada','local'].includes(car.source),"source must be 'strada' or 'local'")
   for(const key of ['displayName','make','description','raceNumber'])need(typeof car[key]==='string'&&car[key].length>0,`${key} must be text`)
   need(Number.isInteger(car.year),'year must be an integer')
@@ -157,7 +160,7 @@ export function validateCar(car){
   need([0,1,2].includes(car.cockpit),'cockpit must be 0, 1 or 2')
   need(Array.isArray(car.estimated)&&car.estimated.every(x=>typeof x==='string'),'estimated must list field paths')
 
-  for(const path of ['model.packet','model.shell'])number(path,x=>Number.isInteger(x)&&x>=0,'an index')
+  for(const path of ['model.packet','model.shell'])number(path,x=>[0,1,2].includes(x),'a Verona body, 0, 1 or 2')
   number('model.hubOffset',positive,'positive')
   number('model.frontAxle',x=>finite(x)&&x<0,'negative (the front is −Z)')
   number('model.rearAxle',positive,'positive')
