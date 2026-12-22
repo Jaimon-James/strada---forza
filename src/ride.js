@@ -13,7 +13,18 @@ export {skimStart}
 // Match the STR1 hub coordinates and the additional 34 mm wet tread offset
 // in contact-trails. These positions are relative to the body origin, which
 // is slightly different from the centre of mass used in the yaw equation.
-export const patches=patchHubs.map(([hub,f,r])=>({x:Math.fround(hub)+.034,f:Math.fround(f),r:Math.fround(r)}))
+// Read from the lineup as it is now, so that a car added or replaced after
+// this module loads (a bench, a test) uses its own hubs.
+const patchCache=new WeakMap()
+export function patchOf(id){
+  const hubs=patchHubs[id]
+  let patch=patchCache.get(hubs)
+  if(!patch){
+    const [hub,f,r]=hubs
+    patchCache.set(hubs,patch={x:Math.fround(hub)+.034,f:Math.fround(f),r:Math.fround(r)})
+  }
+  return patch
+}
 
 function wheel(x,z){
   return {x,z,d:0,l:0,load:0,grip:1,shoulder:0,paint:0,puddle:0,film:0,
@@ -24,7 +35,7 @@ function wheel(x,z){
 // State belongs to the car, not the route. Resetting or changing the car
 // clears tyre and damper memory without losing the surface sampling hook.
 export function resetRide(s){
-  const {x,f,r}=patches[s.carId]
+  const {x,f,r}=patchOf(s.carId)
   s.ride={
     wheels:[wheel(-x,f),wheel(x,f),wheel(-x,r),wheel(x,r)], // FL FR RL RR
     burstMask:0,front:0,rear:0,frontSplit:0,rearSplit:0,track:x*2,water:0,drag:0,

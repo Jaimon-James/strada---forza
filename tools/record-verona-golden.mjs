@@ -13,7 +13,7 @@ import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {Drive,TICK} from '../src/drive.js'
 import {setup,upshift} from '../src/chassis.js'
-import {skimStart,patches} from '../src/ride.js'
+import {skimStart,patchOf} from '../src/ride.js'
 import {lineup} from '../src/motor.js'
 import {brakeSets} from '../src/thermals.js'
 import {raceNumbers} from '../src/livery.js'
@@ -82,7 +82,7 @@ export function digest(value){
 
 export function snapshot(){
   return {
-    tables:{lineup,setup,upshift,skimStart,patches,brakeSets,raceNumbers},
+    tables:{lineup,setup,upshift,skimStart,patches:lineup.map((_,id)=>patchOf(id)),brakeSets,raceNumbers},
     audio:{powerBank:digest(powerBank(48000)),engineBank:digest(engineBank(48000))},
     traces:[0,1,2].map(car=>SCENARIOS.map(scenario=>({car,scenario:scenario.name,samples:runScenario(car,scenario)}))),
   }
