@@ -100,6 +100,12 @@ Your private copy starts with the Handling assist set to **Off**: the car no lon
 
 Every frame at 60, 30 or 120 Hz now moves the car the same distance, and no shader is built in the middle of a drive (`docs/CAR_SYSTEM_NOTES.md` item 34). On a laptop with integrated graphics, Auto quality is limited by the GPU and runs at about 52 to 55 fps at 1080p. For the smoothest drive choose Settings › Video › Graphics › **Low**, which held 60 fps, or Frame limit › **30 FPS**, which is perfectly even.
 
+## Exhaust pops
+
+Every drivable car now crackles when you lift off at high revs, bangs on a full-throttle upshift and on the limiter, and often blips on a downshift. Each bang puts a short flame at the car's own exhaust tips (`docs/CAR_SYSTEM_NOTES.md` item 35). To hear and see it, drive hard in 3rd or 4th, then lift off completely. A flame lasts about a tenth of a second, as on a real car. Settings › Driving › **Exhaust pops** turns the sound and the flames off together.
+
+If a converted car's flames come from the wrong place, the importer has misread its exhaust. Measure the outlets again with `blender -b --factory-startup --python art/coachwork.py -- import outlets <slot>`, then run `node tools/forza-to-strada.mjs`.
+
 ## Known limitations
 
 All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:

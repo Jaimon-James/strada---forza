@@ -11,7 +11,9 @@ export default {
   id:'verona-strale-82',slot:2,source:'strada',
   displayName:'Strale 82',make:'Verona',year:1982,description:'Turbocharged V6',
   paint:3,raceNumber:'82',cockpit:2,
-  model:{packet:2,shell:2,hubOffset:.823,frontAxle:-1.177,rearAxle:1.313},
+  model:{packet:2,shell:2,hubOffset:.823,frontAxle:-1.177,rearAxle:1.313,
+    // Four chrome tailpipes, two each side.
+    exhaust:[[-.577,.195,2.185,.055],[-.459,.195,2.19,.055],[.459,.195,2.19,.055],[.577,.195,2.185,.055]]},
   dimensions:{wheelbase:2.49,nose:2.215,tail:2.208,width:.955*2},
   mass:{kg:mass,frontShare:front,cgHeight:.528,yawInertia:1.47*mass},
   engine:{

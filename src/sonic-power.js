@@ -138,6 +138,7 @@ export class PowerUnit{
     this.crankcase=0;this.wallL=0;this.wallR=0
     this.heat=0;this.releaseLoad=0
     this.variation=0;this.limiter=0
+    this.snap=0;this.snapLoss=Math.exp(-1/(.0021*rate))
     this.load=0;this.force=0;this.rise=0
     this.idle=0;this.knock=0
     this.level=Math.sqrt(rate/48000)
@@ -171,7 +172,7 @@ export class PowerUnit{
     this.gearHz=this.gearBody=this.gearBand=0
     this.blow=this.drive=this.flex=this.mass=0
     this.cloud=this.gust=this.core=this.plume=this.mix=this.surge=this.column=0
-    this.heat=this.releaseLoad=0
+    this.heat=this.releaseLoad=this.snap=0
     this.select(this.carId)
   }
   select(id){
@@ -236,10 +237,28 @@ export class PowerUnit{
     this.next+=engine.spacing[k]
     this.cyl=(k+1)%engine.spacing.length
   }
+  // Afterfire: fuel lighting in the hot pipe sends a pressure front far
+  // stronger than a firing through this car's own exhaust response, and a
+  // short bright snap from the tailpipe. A crackle leans to one pipe.
+  pop(gain,at=this.cursor){
+    const side=this.random()>0?1:0,port=this.car.port[side]
+    const bark=port.edge,pipe=port.pipe,left=this.left,right=this.right,mask=this.mask
+    const a=side?.62:1,b=side?1:.62
+    for(let i=0;i<bark.length;i++){
+      const p=gain*(1.3*bark[i]+.45*pipe[i])
+      left[(at+i)&mask]+=p*a
+      right[(at+i)&mask]+=p*b
+    }
+    this.snap+=gain*(.85+.15*this.random())
+  }
+  bang(strength){
+    const s=Math.min(1,Math.max(0,strength||0))
+    this.pop(.9+2.4*s)
+  }
   process(L,R,x,dx){
     const n=L.length,dt=this.dt,w=this.sine,m=this.car,id=this.kind
     const count=m.spacing.length
-    let rpm=x[0],gas=x[1],torque=x[2],speed=x[3],cut=x[9],wear=x[102]
+    let rpm=x[0],gas=x[1],torque=x[2],speed=x[3],cut=x[9],wear=x[102],crackle=x[111]||0
     let live=x[10],hear=x[19],front=x[34],cab=x[14],reverse=x[13],tc=x[33]
     let phase=this.cycle,j=this.cursor
     const left=this.left,right=this.right,air=this.inlet,mask=this.mask
@@ -265,7 +284,7 @@ export class PowerUnit{
     this.gearHz+=(shaft-this.gearHz)*Math.min(1,dt*n*84)
     const meshHz=2*Math.sin(Math.PI*this.gearHz*dt)
     for(let i=0;i<n;i++){
-      rpm+=dx[0];gas+=dx[1];torque+=dx[2];speed+=dx[3];cut+=dx[9];wear+=dx[102]
+      rpm+=dx[0];gas+=dx[1];torque+=dx[2];speed+=dx[3];cut+=dx[9];wear+=dx[102];crackle+=dx[111]||0
       live+=dx[10];hear+=dx[19];front+=dx[34];cab+=dx[14];reverse+=dx[13];tc+=dx[33]
       const a=this.random()*this.level,b=this.random()*this.level
       this.low+=this.pFlutter*(a-this.low)
@@ -306,6 +325,10 @@ export class PowerUnit{
         const past=(phase*count-this.next)*120*this.rate/(rpm*count)
         this.fire(j,rpm,power, demand,rasp,loss,wear,this.idle,past)
       }
+      // About 19 pops a second at full crackle. No random draw is taken
+      // while it is quiet, so the engine sounds exactly as it did before.
+      if(crackle>.001&&live>.5&&this.random()*.5+.5<crackle*dt*19)
+        this.pop((.32+.25*(this.random()+1))*(.6+.4*crackle),j)
       const l=left[j],r=right[j],breath=air[j]
       left[j]=0;right[j]=0;air[j]=0
       j=(j+1)&mask
@@ -380,8 +403,10 @@ export class PowerUnit{
       const shellLoss=1-moving*(.257-.229*demand-.142*this.releaseLoad+.088*closed)
       const gain=(id===2?.934:.898)*live*hear*(1-.076*cab)*shellLoss
       const gust=.937+.791*this.cloud+.153*this.jet
-      const outL=this.exhaustL*gust+turbulence
-      const outR=this.exhaustR*gust+turbulence*.913
+      const crack=this.snap*a*7.5
+      this.snap*=this.snapLoss
+      const outL=this.exhaustL*gust+turbulence+crack
+      const outR=this.exhaustR*gust+turbulence*.913+crack*.94
       // Ground reflection set by the tip height, then a short crossing
       // path around the engine cover. Onboard listeners hear more of the
       // intake through the rear shelf than of the exposed pipes.

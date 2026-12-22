@@ -55,6 +55,9 @@
  * @property {string} [body]     Local cars only: the car's own body packet in
  *   local-assets/cars/<id>/ (`<body>.car`, `<body>-lite.car`, `<body>.json`),
  *   built by art/coachwork_local.py. Dev builds load it in place of `<packet>.car`.
+ * @property {number[][]} [exhaust] Exhaust outlets as [x, y, z, radius] in the body
+ *   frame, m (+Z behind the car), where the afterfire's flames leave the pipes.
+ *   An optional fifth value turns the flame from straight back (0) to straight up (1).
  */
 
 /**
@@ -170,6 +173,13 @@ export function validateCar(car){
     need(car.source==='local','only local cars have their own body file')
     need(typeof car.model.body==='string'&&/^[\w-]+$/.test(car.model.body),'model.body must be a file name without a folder')
     need(car.model.standIn!==true,'a car with its own body is not a stand-in')
+  }
+  if(car.model.exhaust!==undefined){
+    const list=car.model.exhaust
+    need(Array.isArray(list)&&list.length>=1&&list.length<=8,'model.exhaust must list 1 to 8 outlets')
+    for(const o of Array.isArray(list)?list:[])need(Array.isArray(o)&&(o.length===4||o.length===5)&&o.every(finite)&&
+      Math.abs(o[0])<1.5&&o[1]>0&&o[1]<2&&o[2]>0&&o[2]<3&&o[3]>0&&o[3]<=.3&&(o.length===4||o[4]>=0&&o[4]<=1),
+      'each model.exhaust outlet must be [x, y, z, radius] in m, behind the car centre, radius up to 0.3, then optionally a direction from 0 (back) to 1 (up)')
   }
   for(const path of ['dimensions.wheelbase','dimensions.nose','dimensions.tail','dimensions.width'])number(path,positive,'positive')
   if(car.dimensions.track!==undefined)for(const path of ['dimensions.track.front','dimensions.track.rear'])number(path,positive,'positive')

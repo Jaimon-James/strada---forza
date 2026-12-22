@@ -452,6 +452,39 @@ def cabinFrom(body,H):
     }
 
 
+def outlets(body):
+    """Where the exhaust's openings are: [x, y, z, radius] in the game's body
+    frame (x across, y up, +z behind), for the afterfire's flames, with a
+    fifth value of 1 for pipes that open upwards. They are the ends of the
+    model's exhaust part, grouped across the car: the rearmost ends, or the
+    highest ones when the pipes leave through the bodywork well ahead of the
+    tail."""
+    P=[P for part,f,P,N,T in body if re.match(r'exhaust',part,re.I)]
+    if not P:return []
+    P=np.vstack(P)
+    tail=-min(B[:,1].min() for _,_,B,_,_ in body)
+    up=-P[:,1].min()<tail-.45 and P[:,2].max()>.7
+    # Blender space: y forward, z up. Along the way out of the pipe:
+    out_axis,sign=(2,1) if up else (1,-1)
+    reach=(P[:,out_axis]*sign).max()
+    tip=P[P[:,out_axis]*sign>reach-.12]
+    tip=tip[np.argsort(tip[:,0])]
+    # A gap of 5 cm across the car separates one pipe from the next.
+    cuts=np.nonzero(np.diff(tip[:,0])>.05)[0]+1
+    out=[]
+    for g in np.split(tip,cuts):
+        end=g[g[:,out_axis]*sign>(g[:,out_axis]*sign).max()-.03]
+        lo,hi=end.min(axis=0),end.max(axis=0)
+        c=(lo+hi)/2
+        across=hi[1]-lo[1] if up else hi[2]-lo[2]
+        radius=float(np.clip((hi[0]-lo[0]+across)/4,.02,.15))
+        height=hi[2] if up else c[2]
+        behind=-c[1] if up else -lo[1]
+        o=[round(float(c[0]),4),round(float(height),4),round(float(behind),4),round(radius,4)]
+        out.append(o+[1] if up else o)
+    return out[:8]
+
+
 def describe(folder,spec,slot,body,corners,packetHeader):
     r=lambda v:round(float(v),4)
     rear,front=corners['RR'],corners['RF']
@@ -483,6 +516,8 @@ def describe(folder,spec,slot,body,corners,packetHeader):
     }
     cabin=cabinFrom(body,H)
     if cabin:info['cabin']=cabin
+    pipes=outlets(body)
+    if pipes:info['exhaust']=pipes
     if mirrors:
         M=np.vstack(mirrors)
         z0,z1,y0,y1=M[:,2].min()-.01,M[:,2].max()+.01,M[:,1].min()-.01,M[:,1].max()+.01
@@ -577,10 +612,29 @@ def buildModel(slot,entryId,low):
     for group in (wheels,shell,root):bpy.data.collections.remove(group)
 
 
+def refreshOutlets(entryId):
+    """Only measure the exhaust outlets into an existing model.json."""
+    folder=ROOT/'local-assets'/'cars'/entryId
+    side=folder/'model.json'
+    if not side.exists():
+        print(f'{entryId}: no model.json; build the model first.',flush=True)
+        return
+    body,_=gather(GLB_FOLDER/(entryId+'.glb'))
+    info=json.loads(side.read_text(encoding='utf-8'))
+    pipes=outlets(body)
+    if pipes:info['exhaust']=pipes
+    else:info.pop('exhaust',None)
+    side.write_text(json.dumps(info,indent=1)+'\n',encoding='utf-8')
+    print(f'{entryId}: {len(pipes) or "no"} exhaust outlets',flush=True)
+
+
 index=json.loads((ROOT/'local-assets'/'cars'/'index.json').read_text(encoding='utf-8'))['cars']
 wanted={int(a) for a in args if a.isdigit()}
 for entry in sorted(index,key=lambda e:e['slot']):
     if wanted and entry['slot'] not in wanted:continue
+    if 'outlets' in args:
+        refreshOutlets(entry['id'])
+        continue
     if 'low' not in args:buildModel(entry['slot'],entry['id'],False)
     if 'body' not in args:buildModel(entry['slot'],entry['id'],True)
 if unknown:print('Materials with no rule, drawn as DARK:',', '.join(sorted(unknown)),flush=True)

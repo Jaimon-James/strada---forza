@@ -389,6 +389,7 @@ export class AudioDirector{
     }
     const prev=state.d,before=state.time
     const packet=state.sample(s,camera)
+    this.afterfire?.write(packet)
     if(!this.motorActive||this.ac.state!=='running')return
     this.perspective(camera)
     this.cues.tailSpeed(this.cutaway?impactRate(s):1)

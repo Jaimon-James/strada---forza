@@ -11,7 +11,9 @@ export default {
   id:'verona-falco-r',slot:1,source:'strada',
   displayName:'Falco R',make:'Verona',year:2026,description:'Naturally aspirated V10',
   paint:1,raceNumber:'68',cockpit:1,
-  model:{packet:1,shell:1,hubOffset:.885,frontAxle:-1.317,rearAxle:1.453},
+  model:{packet:1,shell:1,hubOffset:.885,frontAxle:-1.317,rearAxle:1.453,
+    // The two high-mounted titanium outlets.
+    exhaust:[[-.484,.474,2.366,.067],[.484,.474,2.366,.067]]},
   dimensions:{wheelbase:2.77,nose:2.305,tail:2.36,width:1.04*2},
   mass:{kg:mass,frontShare:front,cgHeight:.412,yawInertia:1.624*mass},
   engine:{

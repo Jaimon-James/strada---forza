@@ -306,14 +306,25 @@ const groundFragment=/*glsl*/`
 `
 
 export const limits={streaks:264,shards:108,clouds:57,halos:10}
+// The scene stores its motion tag in alpha. Even a fully transparent
+// pixel of an additive sprite must not overwrite the car's silhouette.
+const add={blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
+  blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}
+const smoke={blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+  blendSrcAlpha:T.ConstantAlphaFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,blendAlpha:.78}
+const fireCloud=(uniforms,capacity)=>new Batch('Turbulent smoke and fire',capacity,{cloud:4,texture0:4,volume:4,footing:4},
+  {uniforms,vertexShader:cloudVertex,fragmentShader:cloudFragment,...smoke},116)
+const glow=(uniforms,capacity)=>new Batch('Impact glow',capacity,{flash:4,strength:2},
+  {uniforms,vertexShader:haloVertex,fragmentShader:haloFragment,...add},118)
+// The exhaust's afterfire (src/exhaust-flames.js) burns with the same fire
+// and glow as a crash: the same shaders, so the same compiled programs.
+export const exhaustLimits={clouds:48,halos:8}
+export function exhaustPasses(u,heat,plane){
+  const uniforms={...u,heatSpot:{value:heat},groundPlane:{value:plane}}
+  return {clouds:fireCloud(uniforms,exhaustLimits.clouds),halos:glow(uniforms,exhaustLimits.halos)}
+}
 export function crashPasses(u,heat,plane){
   const uniforms={...u,heatSpot:{value:heat},groundPlane:{value:plane}}
-  // The scene stores its motion tag in alpha. Even a fully transparent
-  // pixel of an additive sprite must not overwrite the car's silhouette.
-  const add={blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-    blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}
-  const smoke={blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
-    blendSrcAlpha:T.ConstantAlphaFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,blendAlpha:.78}
   return {
     shards:new Batch('Tempered glass and panel fragments',limits.shards,{shard:4,tint:4,spin:4,scale2:3,splinter:2},
       {uniforms,vertexShader:shardVertex,fragmentShader:shardFragment,side:T.DoubleSide,depthWrite:true,transparent:false},0,
@@ -322,10 +333,8 @@ export function crashPasses(u,heat,plane){
     ground:new Batch('Contact and reflected fire',limits.shards+1+MAX_PARTS,{patch0:4,east:4,north:4,density:2},
       {uniforms,vertexShader:groundVertex,fragmentShader:groundFragment,...add,blendDst:T.OneMinusSrcAlphaFactor,
         polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1},110),
-    clouds:new Batch('Turbulent smoke and fire',limits.clouds,{cloud:4,texture0:4,volume:4,footing:4},
-      {uniforms,vertexShader:cloudVertex,fragmentShader:cloudFragment,...smoke},116),
-    halos:new Batch('Impact glow',limits.halos,{flash:4,strength:2},
-      {uniforms,vertexShader:haloVertex,fragmentShader:haloFragment,...add},118),
+    clouds:fireCloud(uniforms,limits.clouds),
+    halos:glow(uniforms,limits.halos),
     streaks:new Batch('Sparks and glints',limits.streaks,{ember:4,streak:4,radiance:2},
       {uniforms,vertexShader:streakVertex,fragmentShader:streakFragment,...add},121)
   }

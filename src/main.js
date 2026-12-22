@@ -13,6 +13,8 @@ import {climate} from './climate.js'
 import {Renderer} from './renderer.js'
 import {Drive,TICK} from './drive.js'
 import {lineup,colours,paint,ownPaint,paintChoices} from './motor.js'
+import {Afterfire} from './afterfire.js'
+import {cars,setup} from './cars/index.js'
 import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
 import {freshKeys,savedKeys} from './keymap.js'
@@ -45,7 +47,7 @@ function stored(p){
 }
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:privateCopy?2:0,offDefault:privateCopy,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:privateCopy?2:0,offDefault:privateCopy,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,pops:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor()),keys:freshKeys()
   }
@@ -96,6 +98,8 @@ export class Strada {
     this.sectors=new SectorBook(staging)
     this.journey=new Journey(staging)
     this.audio=new AudioDirector(this.prefs)
+    // One afterfire for the engine sound and the exhaust flames.
+    this.afterfire=this.audio.afterfire=new Afterfire()
     this.audio.onTrack=id=>{
       this.save()
       if(!this.menu.page)this.hud.toast('Now playing   /   '+tracks[id],3)
@@ -118,6 +122,7 @@ export class Strada {
     const report=loaderProgress(loader,document.getElementById('loadMessage'),!!window.__stradaFiles)
     report(0,'Opening the route')
     const game=this.game=new Renderer(canvas,v=>report(.54*v,v<.49?'Loading the landscape':'Preparing the road'))
+    game.afterfire=this.afterfire
     await Promise.all([game.prepare(this.prefs.quality,()=>{game.force=true;this.invalidate()}),this.trial.prepare(this.prefs.best,staging)])
     this.hud.chart.attach(game)
     this.workTimer=new WorkTimer(game.r.getContext())
@@ -458,6 +463,8 @@ export class Strada {
       }
       // Slow motion after a crash spends more than one tick of time per step.
       if(span!==elapsed&&impactRate(s)===1)this.step=centreRemainder(this.step,TICK)
+      this.afterfire.enabled=this.prefs.pops!==false
+      this.afterfire.step(s,{redline:setup[s.carId].redline,turbo:cars[s.carId].audio.turbo>0})
       this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)

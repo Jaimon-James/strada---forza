@@ -26,7 +26,7 @@ export class MotorSynth{
     this.traffic=new Traffic(sampleRate,bank)
     this.weather=new Weather(sampleRate,bank)
     this.field=new Field(sampleRate,bank)
-    this.target=new Float32Array(111)
+    this.target=new Float32Array(114)
     this.target[0]=926
     this.target[10]=this.target[19]=this.target[44]=1
     this.val=this.target.slice()
@@ -61,6 +61,9 @@ export class MotorSynth{
     if(typeof data==='number'){this.control=data;return}
     if(this.envelope<.0001)this.val.set(data)
     if(data[40]&&data[40]!==this.target[40]&&this.control&&this.envelope>.17)this.weather.reverse(data[40])
+    // Afterfire bangs arrive as a running count (112) and a strength (113).
+    // The count starts again from 0 when the car or the run changes.
+    if(data[112]!==this.target[112]&&data[112]>0&&this.control&&this.envelope>.05)this.power.bang?.(data[113])
     const id=data[29]|0
     if(id!==this.id&&this.cars[id]){
       this.id=id

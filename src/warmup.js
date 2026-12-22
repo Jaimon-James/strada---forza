@@ -34,7 +34,7 @@ export async function warmDevice(g,progress,interior=false){
   const [resolve,isolate,scatter,film,air]=g.optics.passes
   const seen=new Set()
   const main=[g.car,g.reflector,g.stage,g.sky,g.nature.root,g.basin.root,g.sprigs?.root,g.ivy?.root,
-    g.trails?.mesh,g.leaves?.mesh,g.precipitation?.mesh]
+    g.trails?.mesh,g.leaves?.mesh,g.precipitation?.mesh,g.exhaust?.root]
   if(g.crashes){
     g.crashes.prepareBodies?.([g.car.data,...(g.trafficData??[])])
     g.impactPrograms??=impactPrograms([g.car,g.reflector],g.crashes)

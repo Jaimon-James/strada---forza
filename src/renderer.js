@@ -27,6 +27,8 @@ import {ContactTrails} from './contact-trails.js'
 import {Leaves} from './leaves.js'
 import {Rainfall} from './weather.js'
 import {CrashFX} from './crash-fx.js'
+import {ExhaustFlames,fallbackOutlets} from './exhaust-flames.js'
+import {cars} from './cars/index.js'
 import {loadVillages} from './villages.js'
 import {SunCache} from './sun-cache.js'
 import {Optics} from './optics.js'
@@ -151,6 +153,8 @@ export class Renderer {
     this.precipitation=new Rainfall(this.scene,this.u)
     this.crashes=new CrashFX(this.scene,this.u)
     this.u.crashLight={value:this.crashes.heat}
+    // The flames follow the game's afterfire (src/afterfire.js, game.afterfire).
+    this.exhaust=new ExhaustFlames(this.scene,this.u)
     const [villages,bridges,basin,cockpit,tunnels,funivia,stella,forte,wings,porto,ivy,sprigs,cascade,observatory,timing,understory,relief,strata,bankBeds,crinale,lampGlass,coast]=await Promise.all([
       loadVillages(this.u,this.r,images),loadBridges(this.u,images),loadBasin(this.u),loadCockpit(this.u),
       loadTunnels(this.u,images),loadFunivia(this.u),loadStella(this.u,images),loadForte(this.u,images),loadWings(this.u),loadPorto(this.u),loadIvy(this.u),loadSprigs(this.u,habitat),loadCascata(this.u),loadObservatory(this.u),loadTiming(this.u),loadSottobosco(this.u),falesiaData(),pietraData(),argineData(),loadCrinale(this.u),loadLampGlass(this.u),readRiva()
@@ -596,6 +600,10 @@ export class Renderer {
     this.leaves.update(s,this.camera.position)
     this.trails.update(s,this.car,this.trafficPool)
     this.crashes.update(s,this.car,this.trafficLookup)
+    if(this.afterfire){
+      const car=cars[s.carId]
+      this.exhaust.update(s,this.car,this.afterfire,car?.model.exhaust??fallbackOutlets(car?.dimensions.tail??2.3))
+    }
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()

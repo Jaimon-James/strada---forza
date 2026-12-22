@@ -20,6 +20,7 @@ export const groups=[
     ['assist','Handling','Tour helps you hold a line. Sport gives the rear wheels more freedom to slide. Off leaves every bend to you.'],
     ['gearbox','Transmission','Shift manually with paddles or let the gearbox choose.'],
     ['traffic','Road traffic','Add passing cars and oncoming traffic in free drive.'],
+    ['pops','Exhaust pops','Crackles, bangs and flames from the exhaust when you lift off and change gear.'],
     ['rival','Time trial rival','Follow your best run or the reference car.'],
     ['cinematic','Crash camera','Briefly slow down the view after a major collision.'],
     ['vibration','Controller vibration','Feel steering load and impacts on supported controllers.']

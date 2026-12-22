@@ -76,7 +76,8 @@ export async function readSurface(maps){
 // and aero. 102–110 carry mechanical damage and wheel rates.
 export class SonicState{
   constructor(){
-    this.packet=new Float32Array(111)
+    // 111 to 113: afterfire crackle, bang count and bang strength.
+    this.packet=new Float32Array(114)
     this.sites=new Roadside()
     this.packet[0]=926
     this.packet[10]=this.packet[19]=this.packet[44]=1

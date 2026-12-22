@@ -11,7 +11,9 @@ export default {
   id:'verona-corsa-6s',slot:0,source:'strada',
   displayName:'Corsa 6S',make:'Verona',year:2025,description:'Twin-turbo flat six',
   paint:0,raceNumber:'24',cockpit:0,
-  model:{packet:0,shell:0,hubOffset:.842,frontAxle:-1.202,rearAxle:1.338},
+  model:{packet:0,shell:0,hubOffset:.842,frontAxle:-1.202,rearAxle:1.338,
+    // Two silencer outlets in each trapezoidal tip.
+    exhaust:[[-.589,.207,2.258,.046],[-.499,.207,2.258,.046],[.499,.207,2.258,.046],[.589,.207,2.258,.046]]},
   dimensions:{wheelbase:2.54,nose:2.24,tail:2.274,width:.994*2},
   mass:{kg:mass,frontShare:front,cgHeight:.465,yawInertia:1.55*mass},
   engine:{

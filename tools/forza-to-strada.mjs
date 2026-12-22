@@ -444,7 +444,9 @@ export function applyBody(def,body,file='body'){
   return assertCar({
     ...def,
     model:{packet:def.model.packet,shell:def.model.shell,body:file,
-      hubOffset:body.hubOffset,frontAxle:body.frontAxle,rearAxle:body.rearAxle},
+      hubOffset:body.hubOffset,frontAxle:body.frontAxle,rearAxle:body.rearAxle,
+      // Outlets art/import_glb.py found on a model's exhaust part, if any.
+      ...(Array.isArray(body.exhaust)&&body.exhaust.length?{exhaust:body.exhaust}:{})},
     dimensions:{...def.dimensions,nose:body.nose,tail:body.tail,width:round(2*body.halfWidth)}
   })
 }
