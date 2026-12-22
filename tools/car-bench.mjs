@@ -6,7 +6,7 @@
 //   node tools/car-bench.mjs --json     machine-readable output
 //
 // Runs, all dry, with the default 'tour' assist and the automatic gearbox:
-//   straight  full throttle from rest: 0-100 km/h, 0-200 km/h, top speed
+//   straight  full throttle from rest: 0-60 mph, 0-100 km/h, 0-200 km/h, top speed
 //   braking   full brake from 100 km/h to rest: distance
 //   circle    a 100 m radius circle at slowly rising speed: the highest
 //             lateral acceleration held in lane, and the understeer angle
@@ -50,19 +50,22 @@ function laneKeeper(){
   }
 }
 
-export function straight(slot,{assist='tour',limit=150}={}){
+// stopAt (km/h) ends the run once the car reaches it.
+export function straight(slot,{assist='tour',limit=150,stopAt=Infinity}={}){
   const s=start(slot,0,assist),keep=laneKeeper()
-  let t=0,to100=null,to200=null,top=0,since=0
+  let t=0,to60mph=null,to100=null,to200=null,top=0,since=0
   while(t<limit&&s.d<23000){
     s.tick({throttle:1,turn:keep(s,TICK)})
     t+=TICK
     const kmh=s.vel*3.6
+    if(to60mph==null&&kmh>=60*1.609344)to60mph=t
     if(to100==null&&kmh>=100)to100=t
     if(to200==null&&kmh>=200)to200=t
     if(kmh>top+.05){top=kmh;since=t}
+    if(kmh>=stopAt)break
     if(t-since>8)break
   }
-  return {to100,to200,top}
+  return {to60mph,to100,to200,top}
 }
 
 export function braking(slot,{assist='tour',from=100}={}){
@@ -151,7 +154,7 @@ function report(car,result){
   ]
   // The database's own figures, for comparison only (mph converted).
   const db=ref.database
-  if(db)lines.push(`  database     0-60 mph ${fmt(db.zeroTo60mph,2)} s, 0-100 mph ${fmt(db.zeroTo100mph,2)} s, `+
+  if(db)lines.push(`  database     0-60 mph ${fmt(db.zeroTo60mph,2)} s (bench ${fmt(result.to60mph,2)} s${pct(result.to60mph,db.zeroTo60mph)}), 0-100 mph ${fmt(db.zeroTo100mph,2)} s, `+
     `top ${fmt(db.topSpeedMph*1.609344)} km/h, 60-0 mph ${fmt(db.brake60mph)} m, ${fmt(db.lateralG60mph,3)} g at 60 mph`)
   return lines.join('\n')
 }

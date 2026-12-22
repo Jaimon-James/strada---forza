@@ -462,9 +462,9 @@ Values tied to the body's shape stay with the Verona body until Phase 4, so the 
 | `lineup.power` (hp; garage and drag) | `Data_Car.SimPeakPower` | `SimPeakPower × 100 / 745.7` | exact | 3 |
 | Peak torque (garage) | `SimPeakTorque`, `SimPeakTorqueAngVel` | `× 100` N·m at `ω × 30 / π` rpm | exact | 3 |
 | `setup.boost` | None | 1, because the curve already includes the boost | derived | 3 |
-| `setup.delivery` (s; throttle and boost build-up) | Aspiration | Slot value, or a hand value in the converter's car table, tuned with the bench (§8, item 20) | slot or hand | 3 |
+| `setup.delivery` (s; throttle and boost build-up) | Aspiration | Slot value, or a hand value in the converter's car table, tuned with the bench (§8, item 20), or for the other cars of your index a value in the private `forza/tuning.json` (item 32) | slot or hand | 3 |
 | Rotating inertia (new; `setup.spinMass`, one factor per gear) | `Data_Engine.MomentInertia` + transmission `MomentInertia` (kg·m² assumed); wheel inertia `12 kg × r²` per wheel | `k = 1 + (I_crank × (ratio × final drive / r)² + 4 I_wheel / r²) / mass`. `chassis.js` passes `(F + (k − 1) R) / k` of the drive force `F` to the body, with `R` the resistance: acceleration falls, top speed does not change. Grip still caps the force at the tyres. | derived (wheel estimated) | 3 |
-| `setup.redline` (rpm; also the limiter) | Camshaft `RedlineRPM` | As is | exact | 3 |
+| `setup.redline` (rpm; also the limiter) | Camshaft `RedlineRPM` | `× LIMITER_OVER_REDLINE` (1.1), but not past the torque curve's last sample (`limiterFor`; §8, item 32) | derived | 3 |
 | Idle (917 rpm, shared) | Camshaft `StallRPM` is the stall speed, not idle | Shared value kept | – | – |
 | `setup.gears` (km/h at redline) | `GearRatio1` … `GearRatio8`, `FinalDriveRatio`, `NumGears`, rear radius | `v_i = 3.6 × (redline × π / 30) × r / (g_i × FinalDriveRatio)` | derived | 3 |
 | Reverse (48 km/h, shared) | `GearRatio0` | Shared value kept | – | – |
@@ -492,7 +492,7 @@ Values tied to the body's shape stay with the Verona body until Phase 4, so the 
 
 | Strada parameter | Forza source | Conversion | Status | Phase |
 | --- | --- | --- | --- | --- |
-| `rpm` | `RedlineRPM` | As is | exact | 3 |
+| `rpm` | `RedlineRPM` | The limiter, as `setup.redline` | derived | 3 |
 | `spacing` (firing intervals; its length is the cylinder count) | `List_EngineConfig`, `List_Cylinders.Number` | Flat six: six equal intervals. Flat-plane V8: eight equal intervals. The crank type is not in the database. | derived and hand | 3 |
 | `turbo`, `lag` | `List_Aspiration` | No turbo: `turbo` set to 0. Turbo: slot values. | slot | 3 |
 | `teeth` (one per forward gear) | `NumGears` | The slot's first n values, extended if the car has more gears | estimated | 3 |
@@ -531,7 +531,7 @@ The change is therefore one branch: when `sim.curve` exists, use `T(rpm) × ω_r
 
 The curve comes from the database in three steps:
 
-1. `rpm_i = i × TorqueCurveMaxRPM / (NumRPMEntriesArray − 1)`. Drop the negative end marker and any points above the redline.
+1. `rpm_i = i × TorqueCurveMaxRPM / (NumRPMEntriesArray − 1)`. Drop the negative end marker and any points above the limiter (`setup.redline`).
 2. `T_i = v_i × TorqueScale × MaxScale`. `MaxScale` is 1 for an engine without forced induction.
 3. Normalise the curve so its peak power equals `SimPeakPower`: `k = SimPeakPower × 100 / max_i(T_i × rpm_i × π / 30)`, then `T_i ← k × T_i`.
 
@@ -899,3 +899,8 @@ Each item includes the smallest change I propose.
         - **Unpainted bodies.** A body whose `body` part and outer panels (at least two) carry no car paint takes its colour on the panels' colour-named material, so a two-tone body keeps its bare carbon, or else on their plain `carbonfiber`. Badges never count.
         - **Roof height.** The roof is the highest bodywork over the middle of the car, a glass roof included, but not mirrors or antennas.
     - **One command.** `npm run local:cars` (`tools/local-cars.mjs`) converts, imports in Blender the models newer than their bodies, converts again and runs the local check.
+32. **Rev limit, gear changes and launch tuning.**
+    - **Limiter.** The database's `RedlineRPM` marks the rev counter, and its engines run on past it. The torque curves continue above it, and the cars whose database top speed is set by their gearing reach it at 1.1 × `RedlineRPM` in top gear. Strada has one number for the redline and the limiter, so the converter sets it to `LIMITER_OVER_REDLINE × RedlineRPM`, which is 1.1, or the torque curve's last sample if that comes first (`limiterFor`). The curve runs to the limiter. The rev counter's red zone, the gear speeds and the engine sound follow it.
+    - **Gear changes.** The automatic gearbox changes up at full throttle at 0.969 of the gear's speed at the limiter, and the limiter starts closing the throttle at 0.952 of it (`chassis.js`). With the limit above the tach redline, a car could level off in the gear below top, between those two points, with its torque falling away. So a car with a torque curve changes up as soon as the next gear pulls harder: `upshiftFactors` in `derive.js` compares `T(rpm) × ratio` in each gear, the limiter's throttle cut included, and gives one factor per gear on Strada's own point. It is never above 1 and never below 0.85 / 0.969, so a change up cannot fall straight back. Cars without a curve, the Verona cars among them, have no factors and keep Strada's points exactly.
+    - **Launch tuning.** The three cars in `CARS` are tuned in the repository against published road tests. The others have only the database's own times, which are game values, so their tuning stays private: `npm run local:tune` (`tools/tune-local-cars.mjs`) finds each one's `engine.responseTime` by bisection on the bench until its 0-60 mph time matches `reference.database.zeroTo60mph`. It writes the values to `forza/tuning.json` and runs the converter, which applies them (`withTuning`). A tuning in `CARS` always wins. A car already slower than its time at the shortest response time keeps that and is reported as not reached.
+    - **Response time is the only lever.** `responseTime` is how fast drive builds whenever the throttle opens, not only at the start. A car that needs a long one to match its time is slower to respond on the throttle everywhere.

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {cars,lineup,setup} from '../src/cars/index.js'
 import {validateCar} from '../src/cars/schema.js'
-import {derive,gearSpeed,overallRatios,bodyFrequencyScale,springRatesFor,aeroFor,liftAreaFor,round} from '../src/cars/derive.js'
+import {derive,gearSpeed,overallRatios,bodyFrequencyScale,springRatesFor,aeroFor,liftAreaFor,round,upshiftFactors,
+  FULL_THROTTLE_SHIFT,SHIFT_FLOOR} from '../src/cars/derive.js'
 
 const clone=x=>structuredClone(x)
 
@@ -62,6 +63,21 @@ test('The validator explains what is wrong',()=>{
     'audio.gain must have one value per cylinder','model axles must lie one wheelbase apart (within 5 cm)'])
     assert.ok(problems.includes(expected),'missing: '+expected+' in '+problems.join('; '))
   assert.deepEqual(validateCar(null),['the definition is not an object'])
+})
+
+test('A torque-curve car changes up where the next gear pulls harder, never later than before',()=>{
+  // Made-up curves. Flat torque: the next gear only wins inside the limiter's cut.
+  const ratios=[3,2,1.5]
+  const flat=upshiftFactors([[1000,400],[8000,400]],8000,ratios)
+  assert.equal(flat.length,2)
+  // Torque that falls away high up: the change comes sooner.
+  const falling=upshiftFactors([[1000,400],[6000,400],[8000,200]],8000,ratios)
+  for(const [i,k] of falling.entries()){
+    assert.ok(k<=1&&k>=SHIFT_FLOOR/FULL_THROTTLE_SHIFT-1e-9,String(k))
+    assert.ok(k<flat[i],`gear ${i+1}: ${k} is not below ${flat[i]}`)
+  }
+  // The Verona cars have no curve and keep Strada's own shift points.
+  for(const slot of [0,1,2])assert.equal(setup[slot].upshiftAt,undefined)
 })
 
 test('A car with a real gearbox and torque curve derives Strada values',()=>{

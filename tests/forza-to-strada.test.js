@@ -4,7 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deflateRawSync} from 'node:zlib'
 import {CARS,readZipEntry,parseLocators,toCarFrame,tyreRadius,torqueCurveFrom,forwardRatios,
-  dampingRatio,describeEngine,globalFactors,convertCar,veronaFor,inductionFor,lineupFrom} from '../tools/forza-to-strada.mjs'
+  dampingRatio,describeEngine,globalFactors,convertCar,veronaFor,inductionFor,lineupFrom,limiterFor,LIMITER_OVER_REDLINE,
+  withTuning} from '../tools/forza-to-strada.mjs'
 import {derive} from '../src/cars/derive.js'
 import {validateCar} from '../src/cars/schema.js'
 import {cars} from '../src/cars/index.js'
@@ -74,6 +75,27 @@ test('The torque curve stops at the end marker and the redline and keeps the pea
   // Values × 3, cut at 3500 rpm with an interpolated end, then halved so
   // that the peak power is the one asked for.
   assert.deepEqual(curve,[[0,150],[1000,300],[2000,450],[3000,300],[3500,225]])
+})
+
+test('The limiter sits 10 % above the tach redline, but not past the end of the torque curve',()=>{
+  assert.equal(LIMITER_OVER_REDLINE,1.1)
+  // 11 samples to 10000 rpm, the end marker after 9000 rpm.
+  const values=[1,2,3,4,5,6,7,8,9,10,-1]
+  assert.equal(limiterFor({values,maxRPM:10000,entries:11,redline:7000}),7700)
+  assert.equal(limiterFor({values,maxRPM:10000,entries:11,redline:8500}),9000)
+  // The curve then runs to the limiter, interpolated there.
+  const curve=torqueCurveFrom({values:[100,200,300,200,100,-1],torqueScale:1,maxRPM:5000,entries:6,
+    redline:limiterFor({values:[100,200,300,200,100,-1],maxRPM:5000,entries:6,redline:3000}),peakPower:300*2000*PI/30})
+  assert.deepEqual(curve.at(-1),[3300,170])
+})
+
+test('Private tuning fills only cars without tuning in CARS',()=>{
+  const tuned={MADE_A:{responseTime:.7,zeroTo60mph:{target:3,bench:3}},MADE_B:{responseTime:0}}
+  assert.deepEqual(withTuning({media:'MADE_A'},tuned).tuning,{responseTime:.7})
+  assert.equal(withTuning({media:'MADE_B'},tuned).tuning,undefined)
+  assert.equal(withTuning({media:'MADE_C'},tuned).tuning,undefined)
+  assert.deepEqual(withTuning({media:'MADE_A',tuning:{responseTime:.2}},tuned).tuning,{responseTime:.2})
+  assert.deepEqual(withTuning({media:'MADE_A'}).tuning,undefined)
 })
 
 // One made-up car, laid out like the database rows readRaw() returns.

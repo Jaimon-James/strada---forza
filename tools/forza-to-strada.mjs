@@ -4,7 +4,10 @@
 //   node tools/forza-to-strada.mjs          write local-assets/cars/
 //   node tools/forza-to-strada.mjs --dry    print only, write nothing
 //   options: --db <gamedbRC.slt>  --cars <folder of car zips>  --out <folder>
-//            --index <cars_index.json>
+//            --index <cars_index.json>  --tuning <tuning.json>
+//
+// Private launch tuning comes from forza/tuning.json when it exists
+// (tools/tune-local-cars.mjs, withTuning below).
 //
 // The cars are the ones in your forza/converted/cars_index.json, each
 // entry an id (the car's MediaName) and a displayName, make first; without
@@ -45,7 +48,7 @@ const VERONA=[corsa,falco,strale]
 // otherwise takes from a Verona car (inductionFor); a turbo builds boost
 // more slowly.
 export const CARS=[
-  {slot:0,verona:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{responseTime:.5},
+  {slot:0,verona:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{responseTime:.605},
     reference:{zeroTo100:3.5,zeroTo200:9.8,topSpeed:330/3.6,sources:{
       zeroTo100:'Porsche press release, May 2010: https://newswire.ca/news-releases/911-gt2-rs-the-most-powerful-street-legal-porsche-of-all-time-539810871.html',
       zeroTo200:'Porsche press release, May 2010 (as above)',
@@ -56,7 +59,7 @@ export const CARS=[
       zeroTo200:'Ferrari: https://458speciale.ferrari.com',
       topSpeed:'Ferrari: over 325 km/h',
       braking100:'Auto Bild test, via https://fastestlaps.com/tests/msl2m4m1lblc'}}},
-  {slot:2,verona:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{responseTime:1},
+  {slot:2,verona:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{responseTime:1.053},
     reference:{zeroTo100:4.9,zeroTo200:15,topSpeed:305/3.6,sources:{
       zeroTo100:'Secondary sources, no Ferrari sheet found: https://www.auto-data.net/en/ferrari-288-gto-2.9-v8-400hp-43702',
       zeroTo200:'Secondary source: https://www.italpassion.fr/en/cars/ferrari-288-gto/. FastestLaps lists 13.0 s '+
@@ -137,6 +140,18 @@ export function toCarFrame(point,{frontZ,rearZ,rideFront,rideRear}){
 
 // Unloaded tyre radius (m) from width (mm), aspect (%) and rim (in).
 export const tyreRadius=(width,aspect,rim)=>.0127*rim+width*aspect/100000
+
+// The game's RedlineRPM marks the rev counter. Its engines run on past it:
+// the cars whose top speed it limits by gearing reach that speed at 1.1 ×
+// RedlineRPM in top gear. Strada's redline is also the limiter, so the
+// converter uses the cut-off, but never past the end of the torque curve.
+export const LIMITER_OVER_REDLINE=1.1
+export function limiterFor({values,maxRPM,entries,redline}){
+  const step=maxRPM/(entries-1)
+  let last=0
+  for(let i=0;i<values.length&&values[i]>=0;i++)last=i*step
+  return Math.round(Math.min(redline*LIMITER_OVER_REDLINE,last))
+}
 
 // Full-throttle torque curve (§6.4) as [rpm, N·m] pairs up to the redline,
 // normalised so that its peak power equals peakPower (W).
@@ -229,6 +244,15 @@ export function inductionFor(aspiration,base,verona=VERONA){
   return same>=0?same:verona.findIndex(car=>forced(car.engine.aspiration)===forced(aspiration))
 }
 
+// Private tuning, forza/tuning.json (tools/tune-local-cars.mjs writes it):
+// {cars:{<media>:{responseTime, ...}}}. It holds values fitted to the game's
+// own times, so it stays with the game data. A car tuned in CARS keeps that.
+export function withTuning(hand,tuned={}){
+  if(hand.tuning)return hand
+  const responseTime=tuned[hand.media]?.responseTime
+  return responseTime>0?{...hand,tuning:{responseTime}}:hand
+}
+
 // ---------------------------------------------------------------- One car
 
 // raw: the database rows for one car plus its locators (see readRaw).
@@ -238,7 +262,8 @@ export function convertCar(raw,hand,factors){
   const mass=weight.Mass,frontShare=weight.CMBackFront
   const values=[]
   for(let i=0;i<curve.NumTorqueValues;i++)values.push(curve['v'+i])
-  const power=car.SimPeakPower*100,redline=cam.RedlineRPM
+  const power=car.SimPeakPower*100
+  const redline=limiterFor({values,maxRPM:cam.TorqueCurveMaxRPM,entries:cam.NumRPMEntriesArray,redline:cam.RedlineRPM})
   const cylinders=raw.cylinders.Number
   const position=raw.placement.EnginePlacement.toLowerCase()
   const aspiration=raw.aspiration.Aspiration.toLowerCase().replace(' ','-')
@@ -332,7 +357,7 @@ export function convertCar(raw,hand,factors){
     estimated:[
       'mass.yawInertia (INERTIA_K)','drivetrain.rotatingInertia (engine and gearbox, kg·m² assumed)',
       'tyres.wheelInertia (WHEEL_INERTIA_MASS)','mass.cgHeight (assumed from the ground)','dimensions.track (outer track minus tyre width)',
-      'engine.torqueCurve (boost spread evenly over the rpm range)','tyres.grip (GRIP_SCALE)','aero.liftArea (AERO_SCALE)',
+      'engine.redline (LIMITER_OVER_REDLINE × RedlineRPM)','engine.torqueCurve (boost spread evenly over the rpm range)','tyres.grip (GRIP_SCALE)','aero.liftArea (AERO_SCALE)',
       'suspension.springRate (N/mm inferred)','suspension.antiRollBar (unit assumed as springs)','suspension.damperRate (N·s/mm inferred)',
       'suspension.bodyDamping (DAMPING_SCALE)','brakes.heatCapacity (Verona disc scaled by area)','audio.spacing (even firing)',
       'audio.gain, audio.mountArm, audio.runner (Verona values repeated)','audio.teeth (Verona values, cut or extended)',
@@ -457,6 +482,7 @@ async function main(){
   const carsFolder=option('--cars',join(root,'forza','cars'))
   const out=option('--out',join(root,'local-assets','cars'))
   const indexPath=option('--index',join(root,'forza','converted','cars_index.json'))
+  const tuningPath=option('--tuning',join(root,'forza','tuning.json'))
   const dry=process.argv.includes('--dry')
   for(const path of [dbPath,carsFolder])if(!existsSync(path))throw new Error(`${path} not found`)
   const entries=existsSync(indexPath)?readJson(indexPath).cars:CARS.map(hand=>({id:hand.media}))
@@ -467,13 +493,15 @@ async function main(){
   const {DatabaseSync}=await import('node:sqlite')
   const db=new DatabaseSync(dbPath,{readOnly:true})
   const raws=hands.map(hand=>readRaw(db,hand.media,carsFolder))
+  const tuned=existsSync(tuningPath)?readJson(tuningPath).cars??{}:{}
+  if(Object.keys(tuned).length)console.log(`Private tuning for ${Object.keys(tuned).length} cars from ${tuningPath}`)
   const fitted=CARS.map(hand=>raws[hands.findIndex(h=>h.media===hand.media)]??readRaw(db,hand.media,carsFolder))
   db.close()
   const factors=globalFactors(fitted)
   console.log('Global factors:',Object.entries(factors).map(([k,v])=>`${k} ${v}`).join(', '))
   const index=[]
   for(const [i,hand] of hands.entries()){
-    let def=convertCar(raws[i],hand,factors)
+    let def=convertCar(raws[i],withTuning(hand,tuned),factors)
     // A model you supplied (art/import_glb.py) comes before a designed body
     // (art/coachwork_local.py). Its sidecar is the source of the hard points.
     for(const file of ['model','body']){

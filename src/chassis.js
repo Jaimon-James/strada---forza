@@ -38,7 +38,8 @@ export function setRatio(s,snap){
   }else{
     s.request=0
     const point=.819+.15*s.throttle
-    while(next>0&&next<gears.length&&speed>gears[next-1]*point)next++
+    // A car with a torque curve changes up where the next gear pulls harder.
+    while(next>0&&next<gears.length&&speed>gears[next-1]*point*(cfg.upshiftAt?.[next-1]??1))next++
     while(next>1&&speed<gears[next-2]*(.585+.172*s.throttle))next--
   }
   if(next!==s.gear&&(snap||next===-1||s.gear===-1||s.shift<=0)){

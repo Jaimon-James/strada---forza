@@ -60,12 +60,41 @@ export function balanceFor(front,rear,trackFront,trackRear){
     cornerFront:round(1-BALANCE_GAIN*(front-1)),cornerRear:round(1-BALANCE_GAIN*(rear-1)),trackFront,trackRear}
 }
 
+// The automatic gearbox changes up at full throttle at FULL_THROTTLE_SHIFT
+// of the gear's speed at the limiter (src/chassis.js). A car with a torque
+// curve changes up sooner where the next gear already pulls harder: wheel
+// force goes as T(rpm) × ratio, and at a fraction x of gear i's top speed the
+// engine turns x × redline in gear i and x × redline × r(i+1) / r(i) in the
+// next, and the limiter starts closing the throttle at LIMITER_CUT of the
+// redline. One factor on that shift point per gear, never above 1, and never
+// below SHIFT_FLOOR / FULL_THROTTLE_SHIFT, so a change up cannot fall back.
+export const FULL_THROTTLE_SHIFT=.969,SHIFT_FLOOR=.85,LIMITER_CUT=[.952,1.008]
+export function upshiftFactors(torqueCurve,redline,ratios){
+  const rpm=torqueCurve.map(p=>p[0]),torque=torqueCurve.map(p=>p[1])
+  const at=x=>{
+    if(x<=rpm[0])return torque[0]
+    let i=1
+    while(i<rpm.length-1&&rpm[i]<x)i++
+    return torque[i-1]+(torque[i]-torque[i-1])*(Math.min(x,rpm[i])-rpm[i-1])/(rpm[i]-rpm[i-1])
+  }
+  const open=x=>{const t=Math.min(1,Math.max(0,(x-LIMITER_CUT[0])/(LIMITER_CUT[1]-LIMITER_CUT[0])));return 1-t*t*(3-2*t)}
+  const pull=(x,ratio)=>at(x*redline)*open(x)*ratio
+  return ratios.slice(0,-1).map((ratio,i)=>{
+    const next=ratios[i+1]
+    for(let x=SHIFT_FLOOR;x<FULL_THROTTLE_SHIFT;x+=.001){
+      if(pull(x*next/ratio,next)>=pull(x,ratio))return round(x/FULL_THROTTLE_SHIFT)
+    }
+    return 1
+  })
+}
+
 // Simulation inputs that only some cars have. The Verona cars have none,
 // so their tables stay exactly as they were.
 function extras(car){
   const extra={}
-  if(car.engine.type==='curve')extra.curve={
-    rpm:car.engine.torqueCurve.map(point=>point[0]),torque:car.engine.torqueCurve.map(point=>point[1])
+  if(car.engine.type==='curve'){
+    extra.curve={rpm:car.engine.torqueCurve.map(point=>point[0]),torque:car.engine.torqueCurve.map(point=>point[1])}
+    extra.upshiftAt=upshiftFactors(car.engine.torqueCurve,car.engine.redline,car.drivetrain.gearRatios)
   }
   const track=car.dimensions.track
   if(track){

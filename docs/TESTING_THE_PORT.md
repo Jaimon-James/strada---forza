@@ -83,9 +83,12 @@ Needs: Node 24, a browser with WebGL 2 (Chrome or Edge), and `local-assets/` as 
 | `art/import_glb.py` | `npm run local:cars` (it rebuilds every body, since the importer is newer) |
 | a body design in `art/coachwork_local.py` | `blender -b --factory-startup --python art/coachwork.py -- 3 4 5`, then `node tools/forza-to-strada.mjs` |
 | the converter or its car table | `node tools/forza-to-strada.mjs` |
+| anything that changes how a car accelerates (the converter, `src/chassis.js`, `src/cars/derive.js`), or after `npm run local:cars` adds a car | `npm run local:tune` |
 | game code | nothing; the dev server reloads |
 
 Then `npm run local` again. `npm run local:cars` makes a spec for every car in your index, imports the models that are new or changed since their body was built (`-- --all` for all of them, `-- 3 7` for those slots), and converts again so each spec uses its body. It finds Blender by itself; set `BLENDER` to use another copy. Importing all 19 cars takes about 5 minutes. A car already in the lineup keeps its slot, new cars are added after the last one, and removing a car moves the later ones up. By hand, `blender -b --factory-startup --python art/coachwork.py -- import 0 2` converts only those slots. Ids 3, 4 and 5 are slots 0, 1 and 2, and you can build one at a time. To go back to a designed body, delete that car's `model.json` and run the converter. Blender 5.2 is the portable copy in `%LOCALAPPDATA%\Programs\Blender\`.
+
+`npm run local:tune` fits the launch of every car past the first three to the database's 0-60 mph time, saves the result in `forza/tuning.json` and converts again. Add car ids (`-- FER_Enzo_02`) to tune only those. It takes a few minutes for 16 cars.
 
 Before you commit: `npm test`. It also runs the licence guard, `tools/check-local-assets.mjs`.
 
@@ -99,6 +102,8 @@ All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:
 - A converted model has roughly twice the triangles of a Verona car.
 - A model reaching more than 2.73 m from its centre, the most the body format holds, is flattened at that limit. The importer names the parts it clamps.
 - Some models have no separate reversing lamp.
+- The cars stop a few per cent short of the database's top speed: Strada's limiter starts closing the throttle at 95 % of the limit.
+- A car tuned with a long response time to match the database's 0-60 mph time is also slow to respond on the throttle out of corners.
 - All the added cars past the first three use the Falco R cockpit and engine-sound tracts; the M600 is right-hand drive in reality, but the cockpit is left-hand drive.
 - Distant-car copies and crash debris use the slot's Verona shapes.
 - Where the steered front tyre needs it, a body can be a few centimetres wider than the real car.
