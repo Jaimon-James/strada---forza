@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "local": "node tools/local-check.mjs && vite --host 127.0.0.1 --open",
+    "local:build": "node tools/local-build.mjs",
+    "local:serve": "node tools/local-server.mjs --open",
+    "local:install": "node tools/local-install.mjs",
     "build": "vite build --base=./",
     "portable": "npm run build && node tools/portable.mjs",
     "preview": "vite preview --host 127.0.0.1",

@@ -1,4 +1,4 @@
-// Dev only. Loads private car specs written by tools/forza-to-strada.mjs from
+// Dev game and private build only (src/cars/index.js). Loads private car specs written by tools/forza-to-strada.mjs from
 // local-assets/cars/ (ignored by git, never built) and puts each into its
 // slot. A car with its own body (art/coachwork_local.py) also registers that
 // body in bodies[slot]. Add ?verona to the page address to drive the

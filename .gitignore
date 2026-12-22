@@ -28,6 +28,7 @@ STRADA-Privat.html
 # Local use only: never commit, build or deploy. tools/check-local-assets.mjs enforces this.
 /forza/
 /local-assets/
+/local-build/
 specs/
 fh2_car_specs.csv
 *.slt

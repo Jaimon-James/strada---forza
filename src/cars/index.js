@@ -43,11 +43,13 @@ export function applyCar(car){
   activeWings[slot]=car.aero.activeWing===true
 }
 
-// Local development only: private cars converted from your own game files
-// (tools/forza-to-strada.mjs) replace the slots before the game starts.
-// Vite replaces import.meta.env.DEV with false in a build, which removes
-// this branch and src/cars/local.js from it. Node has no import.meta.env.
-if(import.meta.env&&import.meta.env.DEV){
+// Local only: private cars converted from your own game files
+// (tools/forza-to-strada.mjs) replace the slots before the game starts, in
+// the dev game and in the private build (tools/local-build.mjs, mode
+// "private"). Vite writes DEV and MODE into a build as constants, so the
+// public build drops this branch and src/cars/local.js. Node has no
+// import.meta.env.
+if(import.meta.env&&(import.meta.env.DEV||import.meta.env.MODE==='private')){
   const {loadLocalCars}=await import('./local.js')
   await loadLocalCars(applyCar,bodies)
 }

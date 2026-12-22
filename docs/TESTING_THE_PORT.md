@@ -35,6 +35,8 @@ Add `?verona` to the address (http://127.0.0.1:5173/?verona) to drive the origin
 
 Needs: Node 24, a browser with WebGL 2 (Chrome or Edge), and `local-assets/` as written by the converter and the body build.
 
+**Open it from a link instead (Windows).** `npm run local:install` adds a desktop link, **Strada (private)**, and starts a small server when you log in. The game is then at http://127.0.0.1:5180/ whenever the computer is on: bookmark it. The server serves this computer only. It reads the cars from `local-assets/` as they are on disk, and it rebuilds the private copy in `local-build/` (ignored by git) when the game's code is newer. Messages go to `temp/local-server.log`. `node tools/local-install.mjs --remove` takes the link and the start-up entry away. Without installing: `npm run local:serve`.
+
 ## What to test
 
 **Garage** (pause menu → garage):
