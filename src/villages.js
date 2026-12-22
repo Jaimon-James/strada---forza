@@ -574,6 +574,24 @@ function roadside(start,end,id){
   return blocks
 }
 
+// Blocks are merged on demand, so at load the root holds no mesh and the
+// start-up warm-up (warmup.js) never saw this material: its program then
+// linked in the middle of a drive, a stall of about 0.1 s as the first
+// town came into sight. A hidden stand-in with the blocks' vertex layout
+// lets the warm-up link it before the first frame. It is never drawn.
+export function villageStandIn(material){
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3))
+  g.setAttribute('normal',new T.BufferAttribute(new Int8Array(9),3,true))
+  g.setAttribute('uv',new T.BufferAttribute(new Int16Array(6),2))
+  g.setAttribute('info',new T.BufferAttribute(new Uint8Array(12),4))
+  g.setAttribute('uvShelter',new T.BufferAttribute(new Uint16Array(6),2))
+  const mesh=new T.Mesh(g,material)
+  mesh.name='Case di lago • warm-up'
+  mesh.visible=false
+  mesh.frustumCulled=false
+  return mesh
+}
 export async function loadVillages(u,renderer,images){
   const [buffer,atlas]=await Promise.all([
     binary('./models/villages.bin').then(r=>{
@@ -593,6 +611,8 @@ export async function loadVillages(u,renderer,images){
   renderer?.initTexture(atlas);renderer?.initTexture(shelter)
   const root=new T.Group()
   root.name='Case di lago'
+  const standIn=villageStandIn(material)
+  root.add(standIn)
   let last=-Infinity,warming=false
   function update(d){
     if(!warming&&Math.abs(d-last)<.71)return
@@ -619,6 +639,7 @@ export async function loadVillages(u,renderer,images){
   }
   function dispose(){
     for(const b of blocks)b.dispose()
+    standIn.geometry.dispose()
     material.dispose();atlas.dispose();shelter.dispose();kit.clear();root.removeFromParent()
   }
   return {root,update,dispose,plots}

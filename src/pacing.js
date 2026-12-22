@@ -32,6 +32,23 @@ export class FramePacer {
     return true
   }
 }
+// Chrome rounds animation-frame timestamps to 0.1 ms, so a 60 Hz frame
+// arrives 16.4 to 16.9 ms after the last. Two physics ticks then leave the
+// accumulator on a tick boundary, and the next frame takes one tick and
+// the one after it three: the car moves half, then one and a half times as
+// far as it should. An interval within half a millisecond of whole ticks
+// gets exactly those ticks. Other refresh rates keep the measured time.
+export const TICK_SNAP=.0005
+export function tickSpan(seconds,tick,tolerance=TICK_SNAP){
+  const n=Math.round(seconds/tick)
+  return n>=1&&Math.abs(seconds-n*tick)<=tolerance?n*tick:seconds
+}
+// Keep what is left after the ticks half a tick from either boundary. Any
+// remainder below one tick yields the same number of whole-tick steps, so
+// moving it does not change the frame that has just been simulated.
+export function centreRemainder(step,tick){
+  return step>=0&&step<tick&&(step<tick*.25||step>tick*.75)?tick*.5:step
+}
 // Intervals above 157 ms count towards the live readout, but usually
 // indicate a browser pause. Pixel count alone cannot remove those stalls.
 export function resolutionDelta(window,target=60){

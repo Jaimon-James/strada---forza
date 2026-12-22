@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises'
 import {parseHTML} from 'linkedom'
 import {lineup,colours} from '../src/motor.js'
 import {Drive} from '../src/drive.js'
-import {sections,LENGTH,STAGE} from '../src/route.js'
+import {sections,LENGTH,STAGE,towns} from '../src/route.js'
 import {dial} from '../src/hud.js'
 import {LightRig} from '../src/light.js'
 import {Glance} from '../src/glance.js'
@@ -17,6 +17,7 @@ import {cartography} from '../src/chart.js'
 import {Trial} from '../src/trial.js'
 import {loadFunivia} from '../src/funivia.js'
 import {loadVillages} from '../src/villages.js'
+import {gatherPrograms} from '../src/warmup.js'
 import {TextureLoader,Texture} from 'three'
 import {actions,defaultKeys} from '../src/keymap.js'
 
@@ -96,6 +97,23 @@ test('The shoreline and every contour are finite, connected and continuous at al
   }
   assert(villages.plots.length>200)
   for(const p of villages.plots)assert(p.width>0&&p.depth>0)
+})
+test('The town material reaches the start-up warm-up before any block is merged',()=>{
+  // Shader programs link on first use. At load no town block exists, so a
+  // hidden stand-in carries the material, laid out like a real block.
+  const standIn=villages.root.children.find(o=>!o.visible)
+  assert(standIn,'no hidden stand-in')
+  assert.deepEqual(villages.root.children,[standIn])
+  assert(gatherPrograms([villages.root]).some(p=>p.material===standIn.material))
+  villages.update(towns[0][0]-300)
+  const block=villages.root.children.find(o=>o!==standIn)
+  assert(block,'the first town did not come into sight')
+  assert.equal(block.material,standIn.material)
+  const layout=g=>Object.entries(g.attributes).map(([k,a])=>[k,a.itemSize,a.normalized,a.array.constructor.name]).sort()
+  assert.deepEqual(layout(standIn.geometry),layout(block.geometry))
+  assert.equal(standIn.visible,false)
+  villages.update(-1e6)
+  assert.deepEqual(villages.root.children,[standIn])
 })
 test('Each model has the correct scale, needle and red zone in both units',async()=>{
   const a=app(),s=a.state,h=a.hud

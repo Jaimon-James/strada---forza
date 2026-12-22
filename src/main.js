@@ -2,7 +2,7 @@ import {profiles,pixelBudget} from './fidelity.js'
 import {showPlates} from './plates.js'
 import {warmDevice,loaderProgress} from './warmup.js'
 import {Journey} from './journey.js'
-import {FramePacer,frameRates} from './pacing.js'
+import {FramePacer,frameRates,tickSpan,centreRemainder} from './pacing.js'
 import {nextScale,resolutionPlan,WorkTimer} from './driving-resolution.js'
 import {stillSamples} from './lens.js'
 import {impactRate,captureImpact,wreckDuration} from './incident.js'
@@ -445,7 +445,8 @@ export class Strada {
       this.quality()
     }
     if(!still){
-      this.step+=clamp(seconds,0,.1)
+      const elapsed=clamp(seconds,0,.1),span=tickSpan(elapsed,TICK)
+      this.step+=span
       while(this.step>=TICK&&!s.finished){
         const budget=TICK/impactRate(s)
         if(this.step<budget)break
@@ -455,6 +456,8 @@ export class Strada {
         if(s.racing)this.trial.tick(s)
         if(s.wrecked&&s.wreckTime>wreckDuration)s.recover()
       }
+      // Slow motion after a crash spends more than one tick of time per step.
+      if(span!==elapsed&&impactRate(s)===1)this.step=centreRemainder(this.step,TICK)
       this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)

@@ -96,6 +96,10 @@ Before you commit: `npm test`. It also runs the licence guard, `tools/check-loca
 
 Your private copy starts with the Handling assist set to **Off**: the car no longer follows the road by itself, so steer into every bend. Settings › Driving › Handling switches between Tour, Sport and Off. The converted cars' steering is speed-sensitive above about 80 km/h: taps make small corrections, and holding the key still turns hard.
 
+## Smoothness
+
+Every frame at 60, 30 or 120 Hz now moves the car the same distance, and no shader is built in the middle of a drive (`docs/CAR_SYSTEM_NOTES.md` item 34). On a laptop with integrated graphics, Auto quality is limited by the GPU and runs at about 52 to 55 fps at 1080p. For the smoothest drive choose Settings › Video › Graphics › **Low**, which held 60 fps, or Frame limit › **30 FPS**, which is perfectly even.
+
 ## Known limitations
 
 All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:
