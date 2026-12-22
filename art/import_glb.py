@@ -21,15 +21,30 @@ import re
 
 GLB_FOLDER=ROOT/'forza'/'converted'
 if 'from' in args:GLB_FOLDER=Path(args[args.index('from')+1]).resolve()
-# The slot cockpits' roof heights (as in coachwork_local.py).
+# Each Verona cockpit's roof height (as in coachwork_local.py), by the spec's cockpit.
 VERONA_ROOF=(1.315,1.246,1.254)
-# Each slot's starting colour: name and sRGB hex.
-SLOT_PAINT=(('Quartz blue','#1f3d63'),('Sunset orange','#ce6f27'),('Alpine white','#e2e3e2'))
+# Each slot's design colour, name and sRGB hex: the car starts in it and it
+# joins Strada's eight on that car only (motor.js ownPaint). The names are
+# plain colour names. Past the list the colours start again.
+DESIGN_PAINT=(('Quartz blue','#1f3d63'),('Sunset orange','#ce6f27'),('Alpine white','#e2e3e2'),
+    ('Lemon','#e3d22c'),('Emerald','#1f7a3f'),('Turquoise','#2aa3a8'),('Lime','#7cab2b'),
+    ('Copper','#9c4f2a'),('Royal purple','#4c2b70'),('Arctic silver','#a3acb6'),('Sky blue','#5b93cf'),
+    ('Olive','#5d6233'),('Sand','#c7ad7d'),('Magenta','#a5215f'),('Mint','#8fd6a8'),
+    ('Coral','#e57a68'),('Rose','#cf7f9a'),('Electric blue','#2653d6'),('Lilac','#9a78d6'))
+designPaint=lambda slot:DESIGN_PAINT[slot%len(DESIGN_PAINT)]
 # glTF: +Y up, the car faces +Z and its left is +X. Blender: X across (right),
 # +Y forward, Z up. A proper rotation, so windings and normals keep their sense.
 AXES=Matrix(((-1,0,0,0),(0,0,1,0),(0,1,0,0),(0,0,0,1)))
 CORNERS=('LR','RR','LF','RF')       # the game's rim order for calipers
 WINDOWS={'glassF','glassR','glassLF','glassRF','glassLR','glassRR'}
+# A packet stores positions as whole 1/12000 m in 16 bits (motor.js).
+REACH=32767/12000
+# Outer panels: where a model with no car paint takes its colour.
+PANELS=r'(body|bumper[FR]|hood|trunk|door[LR][FR]|skirt[LR]?|roof\d*|wing|wingMirror[LR]|fender\w*)$'
+SUSPENSION=r'(controlArm|shock|spring|strut|upright|knuckle|wishbone|link)\w*?(LF|RF|LR|RR)$'
+# Wing mirrors and their bases, however the model spells them (wing_MirrorL).
+isMirror=lambda part:bool(re.match(r'wing_?mirror|mirrorbase',part,re.I))
+isWingMirror=lambda part:bool(re.match(r'wing_?mirror',part,re.I))
 unknown=set()
 
 
@@ -99,6 +114,12 @@ def parts(path):
                 N=N@np.linalg.inv(m[:3,:3])
                 N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
                 material=gltf['materials'][prim['material']].get('name','') if 'material' in prim else ''
+                # A converter may suffix a material with the mesh it was made
+                # for ("carbon|wingMirrorL_a"). The rules read the plain name;
+                # a mirror merged into a door still counts as a mirror.
+                material,_,origin=material.partition('|')
+                if isWingMirror(origin) and not isWingMirror(part):
+                    part=re.sub(r'_a$','',origin)
                 out.append((part,material,P,N,T))
         for c in node.get('children',()):visit(c,world)
     for scene in gltf.get('scenes',[{'nodes':range(len(gltf['nodes']))}]):
@@ -130,12 +151,16 @@ def finishFor(part,material):
     # Lit surfaces. The game lights finish 8 under braking, 9 with the lamps,
     # and 10 as a headlamp at the front or a reversing lamp at the back.
     if 'reverse' in m:return WHITE
-    if 'h+br' in m or m=='hl_br' or 'incandescent' in m:return LED
-    if re.search(r'(custom_br|_brake|^brake)$',m):return STOP
+    # A bulb lights as the lamp it sits in.
+    if 'incandescent' in m:return WHITE if re.match(r'(head|fog)',part.lower()) else LED
+    if 'h+br' in m or m=='hl_br':return LED
+    if re.search(r'(custom_br|_brake|^brake|^br)$',m):return STOP
     if 'turn' in m or re.search(r'custom_h\+[lr]$',m):return GOLD
-    if re.search(r'head|highbeam|hl_hb|projector|drl|lbk_led|lbk_standard',m):return WHITE
+    # In a tail lamp, a plain reflector or the lamp's own material is its tail lamp.
+    if part.startswith('tail') and (m.startswith('lbk') or re.match(r'tail(light|lamp)?(_|$)',m)):return LED
+    # A headliner or headrest is trim, not a lamp.
+    if re.search(r'head(?!liner|rest)|highbeam|hl_hb|projector|drl|lbk_led|lbk_standard',m):return WHITE
     if m.startswith('lbk'):
-        if part.startswith('tail'):return LED
         if part.startswith(('head','fog')):return WHITE
         return CHROME
     if re.match(r'(head|fog)light.*bulbs',part.lower()):return WHITE
@@ -214,6 +239,7 @@ class Corner:
         rim=np.vstack(rims) if rims else P
         self.rim=float(np.hypot(rim[:,1]-self.centre[1],rim[:,2]-self.centre[2]).max())
         self.wheel=wheel
+        self.outside=[]
         self.rolling,self.caliper=self.fit(brake) if brake else ([],[])
 
     def fit(self,brake):
@@ -225,6 +251,12 @@ class Corner:
                 tri=t[label==k];used=np.unique(tri)
                 remap=np.full(len(p),-1);remap[used]=np.arange(len(used))
                 pieces.append((f,p[used],n[used],remap[tri],m))
+        # A piece reaching past the rim (a duct, a line, a carrier arm) is
+        # neither disc nor caliper: it stays with the body, where it sits.
+        out=lambda p:float(np.hypot(p[:,1]-c[1],p[:,2]-c[2]).max())>self.rim+.02
+        self.outside=[(DARK,p,n,t) for f,p,n,t,m in pieces if out(p)]
+        pieces=[x for x in pieces if not out(x[1])]
+        if not pieces:return [],[]
         disc=[p for f,p,n,t,m in pieces if 'rotor' in m.lower()]
         rest=[p for f,p,n,t,m in pieces if 'rotor' not in m.lower()]
         if disc and rest:
@@ -276,21 +308,76 @@ class Corner:
 
 def gather(path):
     body,wheels,brakes=[],{},{}
-    for part,material,P,N,T in parts(path):
+    rows=parts(path)
+    # A model is painted when its body, or at least two outer panels, carry
+    # car paint. Otherwise its colour goes on the outer panels' material
+    # named after a colour (a two-tone body keeps its bare carbon), or else
+    # on their plain carbon.
+    panel=lambda part:bool(re.match(PANELS,part,re.I))
+    coated={part for part,m,_,_,_ in rows if panel(part) and 'carpaint' in m.lower()}
+    painted='body' in coated or len(coated)>=2
+    named=lambda m:bool(re.search(r'orange|yellow|blue|green|red|white|silver|grey|gray|purple|pink',m)
+                        and not re.search(r'gls|glass|lens|plastic|black|stripe|badge|emblem|logo',m))
+    tinted=not painted and any(named(m.lower()) for part,m,_,_,_ in rows if panel(part))
+    clipped=set()
+    for part,material,P,N,T in rows:
+        if np.abs(P).max()>REACH:
+            clipped.add(part)
+            P=np.clip(P,-REACH,REACH)
         # A brake's finishes are set when it is fitted to its wheel.
         f=DARK if part.startswith('brake_') and not re.match(r'int_|.*alpha',material.lower()) else finishFor(part,material)
         if f is None or not len(T):continue
+        if not painted and panel(part) and (named(material.lower()) if tinted else material.lower()=='carbonfiber'):f=PAINT
         # The game lights finish 10 as a headlamp only ahead of 1.38 m; behind
         # that, at the front, it would read as a reversing lamp.
         if f==WHITE and P[:,1].min()>0 and P[:,1].max()<1.38:
             f=GOLD if 'marker' in part.lower() else CHROME
+        # It lights the tail and brake finishes only behind 1.6 m; a stop lamp
+        # ahead of that (on the roof, say) stays an unlit reflector.
+        if f in (LED,STOP) and P[:,1].min()>-1.6:f=CHROME
         corner=part[-2:]
         if part.startswith('wheel_'):wheels.setdefault(corner,[]).append((f,P,N,T))
         elif part.startswith('brake_'):brakes.setdefault(corner,[]).append((f,P,N,T,material))
         else:body.append((part,f,P,N,T))
+    # Brake lamps that are also the tail lamps leave a side with no tail
+    # finish. The tail finish lights with the lamps and brightens under
+    # braking, so that side's brake lamps take it. Each side is the lamps
+    # outboard of 0.31 m, as the game reads them.
+    for sign in (-1,1):
+        side=[k for k,(_,f,P,_,_) in enumerate(body) if f in (LED,STOP) and P[:,0].mean()*sign>.31]
+        if side and not any(body[k][1]==LED for k in side):
+            for k in side:body[k]=(body[k][0],LED,*body[k][2:])
+    if clipped:
+        print(f'{path.name}: {", ".join(sorted(clipped))} reach past the packet\'s {REACH:.4f} m; '
+              'clamped there.',flush=True)
+    if not painted:
+        print(f'{path.name}: no car paint on its body; its outer panels\' '
+              f'{"colour-named material" if tinted else "plain carbon"} takes the colour.',flush=True)
     missing=[c for c in CORNERS if c not in wheels]
     if missing:raise ValueError(f'{path.name}: no wheel_{missing[0]} part.')
     corners={c:Corner(c,wheels[c],brakes.get(c)) for c in CORNERS}
+    # A suspension part the model does not place at its wheel is placed by
+    # the original game as it runs; here it would float under the car.
+    def placed(part,P):
+        m=re.match(SUSPENSION,part,re.I)
+        return not m or float(np.hypot(*(P.mean(axis=0)-corners[m.group(2).upper()].centre)[:2]))<.6
+    # A model may carry a second, alternative mirror on one side. Keep the
+    # one that matches the other side's mirror, so only one is drawn.
+    sides={-1:{},1:{}}
+    for part,_,P,_,_ in body:
+        if isWingMirror(part):sides[1 if P[:,0].mean()>0 else -1].setdefault(part,[]).append(P)
+    for sign in (-1,1):
+        mine,other=sides[sign],sides[-sign]
+        if len(mine)>1 and len(other)==1:
+            ref=np.vstack(next(iter(other.values()))).mean(axis=0)*(-1,1,1)
+            keep=min(mine,key=lambda k:float(np.linalg.norm(np.vstack(mine[k]).mean(axis=0)-ref)))
+            spare={k for k in mine if k!=keep}
+            print(f'{path.name}: left out {", ".join(sorted(spare))}, a second mirror beside {keep}.',flush=True)
+            body=[b for b in body if b[0] not in spare]
+    loose=sorted({part for part,_,P,_,_ in body if not placed(part,P)})
+    if loose:
+        print(f'{path.name}: left out {", ".join(loose)}, not at their wheels.',flush=True)
+        body=[b for b in body if placed(b[0],b[2])]
     return body,corners
 
 
@@ -314,6 +401,7 @@ def squareAxles(corners,spec,name):
         bad.centre=good.centre*(-1,1,1)
         bad.out=-good.out
         bad.caliper,bad.rolling=mirrored(good.caliper),mirrored(good.rolling)
+        bad.outside=[(f,P*(-1,1,1),N*(-1,1,1),T[:,::-1]) for f,P,N,T in good.outside]
         bad.wheel=[(f,P*(-1,1,1),N*(-1,1,1),T[:,::-1]) for f,P,N,T in good.wheel]
 
 
@@ -373,10 +461,15 @@ def describe(folder,spec,slot,body,corners,packetHeader):
     F=(corners['RF'].centre[1]+corners['LF'].centre[1])/2
     shell=[(part,P) for part,f,P,N,T in body]
     allP=np.vstack([P for _,P in shell])
-    bodyOnly=np.vstack([P for part,P in shell if not part.startswith(('wingMirror','mirrorBase'))])
+    bodyOnly=np.vstack([P for part,P in shell if not isMirror(part)])
+    # The roof: the highest bodywork over the middle of the car, a glass roof
+    # included. Mirrors and antennas are not roof.
+    middle=[P[(np.abs(P[:,0])<.1)&(np.abs(P[:,1])<.4)] for part,P in shell
+            if not isMirror(part) and 'antenna' not in part.lower()]
+    middle=[P for P in middle if len(P)]
     roof=np.vstack([P for part,P in shell if part=='body'] or [bodyOnly])
-    H=float(roof[:,2].max())
-    mirrors=[P for part,P in shell if part.startswith('wingMirror')]
+    H=float(max(P[:,2].max() for P in middle)) if middle else float(roof[:,2].max())
+    mirrors=[P for part,P in shell if isWingMirror(part)]
     info={
         'design':f"{spec.get('displayName',folder.name)} model",
         'source':'model',
@@ -385,8 +478,8 @@ def describe(folder,spec,slot,body,corners,packetHeader):
         'nose':r(allP[:,1].max()),'tail':r(-allP[:,1].min()),
         'halfWidth':r(np.abs(bodyOnly[:,0]).max()),'height':r(H),
         'wheel':{'rim':r(rear.rim),'tyreHalf':r(rear.width/2),'frontWidthScale':r(front.width/rear.width)},
-        'cockpitDrop':r(max(0.,VERONA_ROOF[slot]-H)),
-        'paint':{'name':SLOT_PAINT[slot][0],'hex':SLOT_PAINT[slot][1]},
+        'cockpitDrop':r(max(0.,VERONA_ROOF[spec.get('cockpit',min(slot,2))]-H)),
+        'paint':dict(zip(('name','hex'),designPaint(slot))),
     }
     cabin=cabinFrom(body,H)
     if cabin:info['cabin']=cabin
@@ -395,7 +488,7 @@ def describe(folder,spec,slot,body,corners,packetHeader):
         z0,z1,y0,y1=M[:,2].min()-.01,M[:,2].max()+.01,M[:,1].min()-.01,M[:,1].max()+.01
         # The game breaks off whatever lies beyond the housing's inner edge in
         # this box, so start it just outside the bodywork the box takes in.
-        others=np.vstack([P for part,P in shell if not part.startswith(('wingMirror','mirrorBase'))])
+        others=np.vstack([P for part,P in shell if not isMirror(part)])
         inside=(others[:,2]>=z0)&(others[:,2]<=z1)&(others[:,1]>=y0)&(others[:,1]<=y1)
         bodyX=float(np.abs(others[inside,0]).max()) if inside.any() else 0.
         x0=max(float(np.abs(M[:,0]).min())-.01,bodyX+.004)
@@ -418,12 +511,15 @@ def buildModel(slot,entryId,low):
     source=GLB_FOLDER/(entryId+('_lod2' if low else '')+'.glb')
     if low and not source.exists():source=GLB_FOLDER/(entryId+'.glb')
     if not source.exists():raise FileNotFoundError(f'{source} not found.')
-    name,hexa=SLOT_PAINT[slot]
+    name,hexa=designPaint(slot)
     D={'name':spec.get('displayName',entryId)+' model','paint':name,
        'lacquer':tuple((int(hexa[i:i+2],16)/255)**2.2 for i in (1,3,5))}
     mats=make_materials(slot)
     body,corners=gather(source)
     squareAxles(corners,spec,source.name)
+    outside=[(f'brake_{k} outside',f,P,N,T) for k in CORNERS for f,P,N,T in corners[k].outside]
+    if outside:print(f'{entryId}: {len(outside)} brake pieces reach past the rim and stay with the body.',flush=True)
+    body=body+outside
     root=collection(D['name']+(' LOD' if low else ''),scene.collection)
     shell=collection('Body',root)
     # One object per finish, paint last so the caliper island starts cleanly.

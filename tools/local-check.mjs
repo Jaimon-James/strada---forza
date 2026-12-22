@@ -42,7 +42,7 @@ for(const {id,slot} of cars){
   const file=spec.model?.body
   // A model you supplied is rebuilt by the importer; a designed body by its design.
   const imported=file==='model'
-  const rebuild=imported?`blender -b --factory-startup --python art/coachwork.py -- import ${slot}`:
+  const rebuild=imported?`npm run local:cars -- ${slot}`:
     `blender -b --factory-startup --python art/coachwork.py -- ${3+slot}`
   if(file){
     const files=['.car','-lite.car','.json'].map(end=>new URL(`${id}/${file}${end}`,root))
@@ -65,7 +65,7 @@ for(const {id,slot} of cars){
         [['art/coachwork.py',new URL('coachwork.py',art)],['art/coachwork_local.py',new URL('coachwork_local.py',art)]]
       for(const [name,url] of sources){
         if(existsSync(url)&&time(url)>built){
-          notes.push(`${where}: ${name} changed after ${info.design} was built. To rebuild: ${rebuild}, then node tools/forza-to-strada.mjs`)
+          notes.push(`${where}: ${name} changed after ${info.design} was built. To rebuild: ${imported?rebuild:rebuild+', then node tools/forza-to-strada.mjs'}`)
           break
         }
       }

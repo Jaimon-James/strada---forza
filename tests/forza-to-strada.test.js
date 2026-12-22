@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deflateRawSync} from 'node:zlib'
 import {CARS,readZipEntry,parseLocators,toCarFrame,tyreRadius,torqueCurveFrom,forwardRatios,
-  dampingRatio,describeEngine,globalFactors,convertCar} from '../tools/forza-to-strada.mjs'
+  dampingRatio,describeEngine,globalFactors,convertCar,veronaFor,inductionFor,lineupFrom} from '../tools/forza-to-strada.mjs'
 import {derive} from '../src/cars/derive.js'
 import {validateCar} from '../src/cars/schema.js'
 import {cars} from '../src/cars/index.js'
@@ -121,7 +121,7 @@ test('Hand tuning replaces the slot value and is listed as estimated',()=>{
   const car=convertCar(madeUpRaw({aspiration:'Twin Turbo'}),hand,factors)
   assert.equal(car.engine.responseTime,.9)
   assert.ok(car.estimated.includes('engine.responseTime (tuned with the bench)'))
-  assert.ok(!car.fromSlot.includes('engine.responseTime'))
+  assert.ok(!car.fromVerona.fields.some(f=>f.startsWith('engine.responseTime')))
   assert.equal(car.audio.turbo,cars[2].audio.turbo)
 })
 
@@ -165,4 +165,63 @@ test('A converted car is a valid definition with the slot body, sound character 
   assert.equal(d.setup.boost,1)
   // More front roll stiffness than front weight: the front axle loses grip first.
   assert.ok(d.setup.balance.front>1&&d.setup.balance.rear<1)
+})
+
+test('Each car borrows from a Verona car by its engine and age, the first three their own slots\' car',()=>{
+  assert.equal(veronaFor({position:'rear',year:2012}),0)
+  assert.equal(veronaFor({position:'mid',year:2015}),1)
+  assert.equal(veronaFor({position:'front',year:1989}),2)
+  assert.equal(veronaFor({position:'mid',year:1990}),1)
+  assert.deepEqual(CARS.map(hand=>hand.verona),[0,1,2])
+  // The base breathes alike: kept. Otherwise the Verona car of the same
+  // aspiration, else any forced or natural one.
+  assert.equal(inductionFor('natural',1),1)
+  assert.equal(inductionFor('twin-turbo',2),2)
+  assert.equal(inductionFor('twin-turbo',1),0)
+  assert.equal(inductionFor('turbo',1),2)
+  assert.equal(inductionFor('supercharged',1),0)
+  assert.equal(inductionFor('natural',0),1)
+})
+
+test('The lineup keeps the first three and earlier slots, and adds new cars in index order',()=>{
+  const index=[{id:'NEW_Alpha_01',displayName:'Maker Alpha'},{id:CARS[2].media},{id:'NEW_Beta_02',displayName:'Other Make Beta Two',make:'Other Make'},
+    {id:CARS[0].media},{id:CARS[1].media},{id:'NEW_Gamma_03',displayName:'Gamma'}]
+  const fresh=lineupFrom(index)
+  assert.deepEqual(fresh.map(h=>h.media),[CARS[0].media,CARS[1].media,CARS[2].media,'NEW_Alpha_01','NEW_Beta_02','NEW_Gamma_03'])
+  assert.deepEqual(fresh.map(h=>h.slot),[0,1,2,3,4,5])
+  assert.deepEqual([fresh[3].make,fresh[3].displayName],['Maker','Alpha'])
+  assert.deepEqual([fresh[4].make,fresh[4].displayName],['Other Make','Other Make Beta Two'])
+  assert.deepEqual([fresh[5].make,fresh[5].displayName],['NEW','Gamma'])
+  assert.equal(fresh[0].tuning.responseTime,CARS[0].tuning.responseTime)
+  // A car keeps its earlier place; a removed car's slot is packed.
+  const again=lineupFrom(index.filter(e=>e.id!=='NEW_Alpha_01'),[...fresh.map(h=>({slot:h.slot,id:h.media})),{slot:6,id:'GONE_Car_00'}].reverse())
+  assert.deepEqual(again.map(h=>[h.slot,h.media]).slice(3),[[3,'NEW_Beta_02'],[4,'NEW_Gamma_03']])
+  const moved=lineupFrom(index,[{slot:3,id:'NEW_Gamma_03'}])
+  assert.deepEqual(moved.slice(3).map(h=>h.media),['NEW_Gamma_03','NEW_Alpha_01','NEW_Beta_02'])
+  assert.throws(()=>lineupFrom([{displayName:'No id'}]),/needs an id/)
+  assert.throws(()=>lineupFrom(Array.from({length:65},(_,i)=>({id:'CAR_'+i}))),/holds 64/)
+})
+
+test('A car past the first three takes its Verona base by formula and its own race number',()=>{
+  const factors={INERTIA_K:.757,GRIP_SCALE:1.1,AERO_SCALE:2e-4,DAMPING_SCALE:1.5}
+  const hand={slot:7,media:'MADE_UpCar_99',make:'Made',displayName:'Up Car'}
+  const turbo=convertCar(madeUpRaw({aspiration:'Twin Turbo'}),hand,factors)
+  assert.deepEqual(validateCar(turbo),[])
+  // A mid engine from 1999: the Falco's body, interior and sound tracts,
+  // and the Corsa's twin-turbo build-up and whistle.
+  assert.equal(turbo.cockpit,cars[1].cockpit)
+  assert.equal(turbo.model.shell,cars[1].model.shell)
+  assert.equal(turbo.audio.character,1)
+  assert.equal(turbo.engine.responseTime,cars[0].engine.responseTime)
+  assert.equal(turbo.audio.turbo,cars[0].audio.turbo)
+  assert.deepEqual([turbo.fromVerona.base,turbo.fromVerona.induction],[cars[1].id,cars[0].id])
+  assert.equal(turbo.raceNumber,'8')
+  assert.ok(!turbo.fromVerona.fields.includes('raceNumber'))
+  assert.equal(turbo.engine.crank,undefined)
+  // No published figures: the database's top speed stands in.
+  assert.equal(turbo.performance.topSpeed,80)
+  assert.match(turbo.reference.sources.braking100,/game figure/)
+  const natural=convertCar(madeUpRaw(),hand,factors)
+  assert.equal(natural.engine.responseTime,cars[1].engine.responseTime)
+  assert.equal(natural.audio.turbo,0)
 })

@@ -1,14 +1,17 @@
-// Converts three cars from your own Forza Horizon 2 files into Strada car
+// Converts cars from your own Forza Horizon 2 files into Strada car
 // definitions for local development (docs/CAR_SYSTEM_NOTES.md §6).
 //
 //   node tools/forza-to-strada.mjs          write local-assets/cars/
 //   node tools/forza-to-strada.mjs --dry    print only, write nothing
 //   options: --db <gamedbRC.slt>  --cars <folder of car zips>  --out <folder>
+//            --index <cars_index.json>
 //
-// It reads the game database read-only through node:sqlite and each car
-// zip's Locators.xml, and writes local-assets/cars/<MediaName>/spec.json
-// plus local-assets/cars/index.json, which the dev server loads in place of
-// the Verona cars (src/cars/local.js).
+// The cars are the ones in your forza/converted/cars_index.json, each
+// entry an id (the car's MediaName) and a displayName, make first; without
+// that file, the three in CARS below. It reads the game database read-only
+// through node:sqlite and each car zip's Locators.xml, and writes
+// local-assets/cars/<MediaName>/spec.json plus local-assets/cars/index.json,
+// which the dev server loads in place of the Verona cars (src/cars/local.js).
 //
 // Everything it reads and writes is private. forza/ and local-assets/ are
 // ignored by git, and tools/check-local-assets.mjs keeps them out of
@@ -28,28 +31,32 @@ const root=join(dirname(fileURLToPath(import.meta.url)),'..')
 const {PI,sqrt}=Math
 const VERONA=[corsa,falco,strale]
 
-// Published figures for each slot's car. Braking and lateral grip have no
-// published road test for these exact cars except where listed; the
-// converter then uses the game's own figure and marks it.
+// The first three cars, which keep slots 0 to 2, and their published
+// figures. Braking and lateral grip have no published road test for these
+// exact cars except where listed; the converter then uses the game's own
+// figure and marks it. Cars from your index past these have no published
+// figures here: the database's own stand in (reference.database).
 //
+// verona: the Verona car each borrows from (veronaFor), its slot's own.
 // tuning: values set by hand with tools/car-bench.mjs, so that 0-100 and
 // 0-200 km/h come within about 10 % of the published times while the grip
 // stays at Strada's level (docs/CAR_SYSTEM_NOTES.md §8, item 20).
-// responseTime is Strada's throttle and boost build-up, which each slot
-// otherwise takes from its Verona car; a turbo builds boost more slowly.
+// responseTime is Strada's throttle and boost build-up, which a car
+// otherwise takes from a Verona car (inductionFor); a turbo builds boost
+// more slowly.
 export const CARS=[
-  {slot:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{responseTime:.5},
+  {slot:0,verona:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{responseTime:.5},
     reference:{zeroTo100:3.5,zeroTo200:9.8,topSpeed:330/3.6,sources:{
       zeroTo100:'Porsche press release, May 2010: https://newswire.ca/news-releases/911-gt2-rs-the-most-powerful-street-legal-porsche-of-all-time-539810871.html',
       zeroTo200:'Porsche press release, May 2010 (as above)',
       topSpeed:'Porsche press release, May 2010 (as above)'}}},
-  {slot:1,media:'FER_458Speciale_15',make:'Ferrari',displayName:'458 Speciale',crank:'flat-plane',
+  {slot:1,verona:1,media:'FER_458Speciale_15',make:'Ferrari',displayName:'458 Speciale',crank:'flat-plane',
     reference:{zeroTo100:3.0,zeroTo200:9.1,topSpeed:325/3.6,braking100:29.8,sources:{
       zeroTo100:'Ferrari: https://458speciale.ferrari.com',
       zeroTo200:'Ferrari: https://458speciale.ferrari.com',
       topSpeed:'Ferrari: over 325 km/h',
       braking100:'Auto Bild test, via https://fastestlaps.com/tests/msl2m4m1lblc'}}},
-  {slot:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{responseTime:1},
+  {slot:2,verona:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{responseTime:1},
     reference:{zeroTo100:4.9,zeroTo200:15,topSpeed:305/3.6,sources:{
       zeroTo100:'Secondary sources, no Ferrari sheet found: https://www.auto-data.net/en/ferrari-288-gto-2.9-v8-400hp-43702',
       zeroTo200:'Secondary source: https://www.italpassion.fr/en/cars/ferrari-288-gto/. FastestLaps lists 13.0 s '+
@@ -59,10 +66,11 @@ export const CARS=[
 ]
 
 // Global factors (§6.5). INERTIA_K is fitted to the three Verona cars; the
-// others are computed on each run so the three converted cars keep the
-// Verona cars' average grip, downforce and body damping.
+// others are computed on each run so the three cars in CARS keep the
+// Verona cars' average grip, downforce and body damping. They are fitted to
+// those three only, so adding cars to your index changes no other car.
 export const INERTIA_K=.757
-// Rim radius of each Verona slot's wheel; art/coachwork.py rotor() draws
+// Rim radius of each Verona car's wheel; art/coachwork.py rotor() draws
 // the disc at 0.782 of it.
 export const VERONA_RIM_RADIUS=[.262,.273,.221]
 const DISC_SHARE=.782
@@ -199,29 +207,54 @@ function teethFor(teeth,n){
   return out
 }
 
+// ---------------------------------------------------------------- Verona base
+
+// The Verona car a converted car borrows what the database does not give:
+// interior, body family (damage and glass rules), engine-sound tracts, brake,
+// steering and tyre constants (fromVerona in each spec). A rear engine takes
+// the Corsa's, a car from before 1990 the Strale's, any other the Falco's.
+// For the three cars in CARS this is their own slot's car.
+export function veronaFor({position,year}){
+  if(position==='rear')return 0
+  return year<1990?2:1
+}
+
+// Throttle build-up and turbo sound follow the induction. A car whose base
+// breathes as it does keeps the base's; otherwise it takes them from the
+// Verona car with the same aspiration, or else any forced (or natural) one.
+export function inductionFor(aspiration,base,verona=VERONA){
+  const forced=a=>a!=='natural'
+  if(forced(verona[base].engine.aspiration)===forced(aspiration))return base
+  const same=verona.findIndex(car=>car.engine.aspiration===aspiration)
+  return same>=0?same:verona.findIndex(car=>forced(car.engine.aspiration)===forced(aspiration))
+}
+
 // ---------------------------------------------------------------- One car
 
 // raw: the database rows for one car plus its locators (see readRaw).
-// hand: one entry of CARS. factors: from globalFactors.
+// hand: one entry of CARS or of lineupFrom. factors: from globalFactors.
 export function convertCar(raw,hand,factors){
-  const slotCar=VERONA[hand.slot]
   const {car,body,weight,engine,cam,curve,boost,trans,diff,brakes,springF,springR,arbF,arbR}=raw
   const mass=weight.Mass,frontShare=weight.CMBackFront
   const values=[]
   for(let i=0;i<curve.NumTorqueValues;i++)values.push(curve['v'+i])
   const power=car.SimPeakPower*100,redline=cam.RedlineRPM
   const cylinders=raw.cylinders.Number
-  const natural=raw.aspiration.Aspiration==='Natural'
+  const position=raw.placement.EnginePlacement.toLowerCase()
+  const aspiration=raw.aspiration.Aspiration.toLowerCase().replace(' ','-')
+  const natural=aspiration==='natural'
+  const base=hand.verona??veronaFor({position,year:car.Year})
+  const verona=VERONA[base],breath=VERONA[inductionFor(aspiration,base)]
   const {gearRatios,finalDrive}=forwardRatios(trans)
   const split=diff.RearToqueSplit>1?diff.RearToqueSplit/100:diff.RearToqueSplit
   const frontTorqueShare={RWD:0,FWD:1,AWD:round(1-split)}[raw.driveType.DriveType]
   const front={radius:round(tyreRadius(car.FrontTireWidthMM,car.FrontTireAspect,car.FrontWheelDiameterIN)),width:car.FrontTireWidthMM/1000}
   const rear={radius:round(tyreRadius(car.RearTireWidthMM,car.RearTireAspect,car.RearWheelDiameterIN)),width:car.RearTireWidthMM/1000}
   const disc={front:brakes.FrontBrakeSizeMM/1000,rear:brakes.RearBrakeSizeMM/1000}
-  const slotDisc=2*DISC_SHARE*VERONA_RIM_RADIUS[hand.slot]
+  const veronaDisc=2*DISC_SHARE*VERONA_RIM_RADIUS[base]
   const downforce=(car.BodyAeroForwardDownforceFront+car.BodyAeroForwardDownforceRear)/mass
   const damping=dampingRatio(springF,springR,mass,frontShare)*factors.DAMPING_SCALE
-  const audio=slotCar.audio
+  const audio=verona.audio
 
   // Locators in Strada's frame; wheel Z gives the axles.
   const loc=raw.locators
@@ -230,7 +263,7 @@ export function convertCar(raw,hand,factors){
     rideFront:car.FrontStockRideHeight,rideRear:car.RearStockRideHeight}
   const locators=Object.fromEntries(Object.entries(loc).map(([name,point])=>[name,toCarFrame(point,frame)]))
 
-  const reference={...hand.reference,sources:{...hand.reference.sources}}
+  const reference={...hand.reference,sources:{...hand.reference?.sources}}
   if(reference.braking100==null){
     reference.braking100=round(car.SimBrakeDistance60MPH*(100/(60*MPH))**2)
     reference.sources.braking100='game figure: SimBrakeDistance60MPH, scaled to 100 km/h'
@@ -249,29 +282,29 @@ export function convertCar(raw,hand,factors){
     id:car.MediaName,slot:hand.slot,source:'local',
     displayName:hand.displayName,make:hand.make,year:car.Year,
     description:describeEngine({config:raw.config.EngineConfig,cylinders,aspiration:raw.aspiration.Aspiration}),
-    paint:slotCar.paint,raceNumber:slotCar.raceNumber,cockpit:slotCar.cockpit,
-    // Phase 3: the slot's Verona body stands in; Phase 4 brings the real one.
-    model:{...slotCar.model,standIn:true},
+    // A car past the first three wears its place in the lineup as its number.
+    paint:verona.paint,raceNumber:hand.slot<VERONA.length?VERONA[hand.slot].raceNumber:String(hand.slot+1),cockpit:verona.cockpit,
+    // The Verona body stands in until a model or designed body replaces it (applyBody).
+    model:{...verona.model,standIn:true},
     dimensions:{
-      wheelbase:body.Wheelbase,nose:slotCar.dimensions.nose,tail:slotCar.dimensions.tail,width:slotCar.dimensions.width,
+      wheelbase:body.Wheelbase,nose:verona.dimensions.nose,tail:verona.dimensions.tail,width:verona.dimensions.width,
       track:{front:round(body.ModelFrontTrackOuter-front.width),rear:round(body.ModelRearTrackOuter-rear.width)},
       real:{length:body.Length,width:body.Width,height:body.Height}
     },
     mass:{kg:mass,frontShare,cgHeight:weight.CMHeight,yawInertia:round(INERTIA_K*(body.Length**2+body.Width**2)/12*mass)},
     engine:{
-      type:'curve',power,redline,torqueScale:1,responseTime:hand.tuning?.responseTime??slotCar.engine.responseTime,
+      type:'curve',power,redline,torqueScale:1,responseTime:hand.tuning?.responseTime??breath.engine.responseTime,
       torqueCurve:torqueCurveFrom({values,torqueScale:curve.TorqueScale,boost:boost?.MaxScale??1,
         maxRPM:cam.TorqueCurveMaxRPM,entries:cam.NumRPMEntriesArray,redline,peakPower:power}),
       peakTorque:car.SimPeakTorque*100,peakTorqueRpm:round(car.SimPeakTorqueAngVel*30/PI),peakPowerRpm:round(car.SimPeakAngVel*30/PI),
       cylinders,layout:{V:'V',W:'W',I:'inline',F:'flat',Rotary:'rotary'}[raw.config.EngineConfig]??raw.config.EngineConfig,
-      aspiration:raw.aspiration.Aspiration.toLowerCase().replace(' ','-'),
-      position:raw.placement.EnginePlacement.toLowerCase(),crank:hand.crank
+      aspiration,position,crank:hand.crank
     },
     drivetrain:{gearRatios,finalDrive,frontTorqueShare,upshiftTime:trans.GearShiftTime,
       rotatingInertia:round(engine.MomentInertia+trans.MomentInertia)},
     tyres:{front,rear,grip:round(factors.GRIP_SCALE*car.SimLatGees60MPH),
       wheelInertia:round(WHEEL_INERTIA_MASS*(front.radius**2+rear.radius**2)/2),
-      corneringStiffness:slotCar.tyres.corneringStiffness,aquaplaningSpeed:slotCar.tyres.aquaplaningSpeed},
+      corneringStiffness:verona.tyres.corneringStiffness,aquaplaningSpeed:verona.tyres.aquaplaningSpeed},
     suspension:{
       springRate:{front:springF.DefSpringRate*1000,rear:springR.DefSpringRate*1000},
       antiRollBar:{front:arbF.DefSwaybarStiffness*1000,rear:arbR.DefSwaybarStiffness*1000},
@@ -280,17 +313,17 @@ export function convertCar(raw,hand,factors){
       bodyDamping:round(Math.min(1.4,damping))
     },
     brakes:{
-      frontBias:slotCar.brakes.frontBias,discDiameter:disc,
-      heatCapacity:{front:round(slotCar.brakes.heatCapacity.front*(disc.front/slotDisc)**2),
-        rear:round(slotCar.brakes.heatCapacity.rear*(disc.rear/slotDisc)**2)},
-      cooling:{...slotCar.brakes.cooling},fade:{...slotCar.brakes.fade}
+      frontBias:verona.brakes.frontBias,discDiameter:disc,
+      heatCapacity:{front:round(verona.brakes.heatCapacity.front*(disc.front/veronaDisc)**2),
+        rear:round(verona.brakes.heatCapacity.rear*(disc.rear/veronaDisc)**2)},
+      cooling:{...verona.brakes.cooling},fade:{...verona.brakes.fade}
     },
     aero:{liftArea:round(liftAreaFor(factors.AERO_SCALE*downforce,mass)),activeWing:false},
-    steering:{maxAngle:slotCar.steering.maxAngle},
-    performance:{topSpeed:hand.reference.topSpeed??car.SimTopSpeed},
+    steering:{maxAngle:verona.steering.maxAngle},
+    performance:{topSpeed:hand.reference?.topSpeed??car.SimTopSpeed},
     audio:{
-      character:hand.slot,lag:audio.lag,turbo:natural?0:audio.turbo,
-      spacing:Array(cylinders).fill(1), // even firing: flat six, flat-plane V8
+      character:base,lag:audio.lag,turbo:natural?0:breath.audio.turbo,
+      spacing:Array(cylinders).fill(1), // even firing, as every engine here fires
       gain:perCylinder(audio.gain,cylinders),mountArm:perCylinder(audio.mountArm,cylinders),
       runner:perCylinder(audio.runner,cylinders),teeth:teethFor(audio.teeth,gearRatios.length)
     },
@@ -301,15 +334,16 @@ export function convertCar(raw,hand,factors){
       'tyres.wheelInertia (WHEEL_INERTIA_MASS)','mass.cgHeight (assumed from the ground)','dimensions.track (outer track minus tyre width)',
       'engine.torqueCurve (boost spread evenly over the rpm range)','tyres.grip (GRIP_SCALE)','aero.liftArea (AERO_SCALE)',
       'suspension.springRate (N/mm inferred)','suspension.antiRollBar (unit assumed as springs)','suspension.damperRate (N·s/mm inferred)',
-      'suspension.bodyDamping (DAMPING_SCALE)','brakes.heatCapacity (slot disc scaled by area)','audio.spacing (crank type by hand)',
-      'audio.gain, audio.mountArm, audio.runner (slot values repeated)','audio.teeth (slot values, cut or extended)',
+      'suspension.bodyDamping (DAMPING_SCALE)','brakes.heatCapacity (Verona disc scaled by area)','audio.spacing (even firing)',
+      'audio.gain, audio.mountArm, audio.runner (Verona values repeated)','audio.teeth (Verona values, cut or extended)',
       ...Object.keys(hand.tuning??{}).map(key=>`engine.${key} (tuned with the bench)`)
     ],
-    fromSlot:[
-      'model','dimensions.nose','dimensions.tail','dimensions.width',...(hand.tuning?.responseTime?[]:['engine.responseTime']),'tyres.corneringStiffness',
-      'tyres.aquaplaningSpeed','brakes.frontBias','brakes.cooling','brakes.fade','steering.maxAngle','audio.lag',
-      ...(natural?[]:['audio.turbo']),'paint','raceNumber','cockpit'
-    ],
+    // Fields borrowed from a Verona car: base from veronaFor, induction from inductionFor.
+    fromVerona:{base:verona.id,induction:breath.id,fields:[
+      'model','dimensions.nose','dimensions.tail','dimensions.width',...(hand.tuning?.responseTime?[]:['engine.responseTime (induction)']),'tyres.corneringStiffness',
+      'tyres.aquaplaningSpeed','brakes.frontBias','brakes.cooling','brakes.fade','steering.maxAngle','audio.character','audio.lag',
+      ...(natural?[]:['audio.turbo (induction)']),'paint',...(hand.slot<VERONA.length?['raceNumber']:[]),'cockpit'
+    ]},
     reference
   })
 }
@@ -362,7 +396,8 @@ export function crossCheck(raw,def){
   if(Math.abs(wb-def.dimensions.wheelbase)>.05)warnings.push(`wheel locators are ${wb.toFixed(3)} m apart, the database wheelbase is ${def.dimensions.wheelbase} m`)
   if(Math.abs(raw.car.WeightDistribution-def.mass.frontShare)>.02)warnings.push('CMBackFront differs from WeightDistribution')
   for(const [name,value,lo,hi] of [['front track',def.dimensions.track.front,1.2,2.1],['rear track',def.dimensions.track.rear,1.2,2.1],
-    ['ride height',raw.car.FrontStockRideHeight,.05,.3],['upshift time',def.drivetrain.upshiftTime,.02,1]])
+    // Seamless gearboxes shift in about 10 ms.
+    ['ride height',raw.car.FrontStockRideHeight,.05,.3],['upshift time',def.drivetrain.upshiftTime,.005,1]])
     if(!(value>=lo&&value<=hi))warnings.push(`${name} ${value} is outside ${lo}–${hi}; check the unit`)
   const peak=Math.max(...def.engine.torqueCurve.map(p=>p[1]))
   if(Math.abs(peak/def.engine.peakTorque-1)>.05)warnings.push(`curve peak ${peak.toFixed(0)} N·m differs from SimPeakTorque ${def.engine.peakTorque} N·m by more than 5 %`)
@@ -387,20 +422,57 @@ export function applyBody(def,body,file='body'){
   })
 }
 
+// One entry like those in CARS for each car in your index (entries: its
+// cars, each {id, displayName}, displayName make first, or {id, make,
+// displayName}). The cars in CARS come first, in their slots, with their
+// figures; a car already in the last index.json (previous) keeps its place,
+// so its saved colour, ghost and best times stay with it; new cars follow in
+// index order. Slots are packed from 0: a car you remove moves later ones up.
+export function lineupFrom(entries,previous=[]){
+  const byId=new Map()
+  for(const entry of entries){
+    if(typeof entry?.id!=='string'||!entry.id)throw new Error('every car in the index needs an id (its MediaName)')
+    byId.set(entry.id,entry)
+  }
+  const order=[]
+  const add=id=>{if(byId.has(id)&&!order.includes(id))order.push(id)}
+  for(const hand of [...CARS].sort((a,b)=>a.slot-b.slot))add(hand.media)
+  for(const {id} of [...previous].sort((a,b)=>a.slot-b.slot))add(id)
+  for(const {id} of entries)add(id)
+  if(order.length>64)throw new Error(`the index lists ${order.length} cars; the garage holds 64`)
+  return order.map((id,slot)=>{
+    const known=CARS.find(hand=>hand.media===id)
+    if(known)return {...known,slot}
+    const entry=byId.get(id)
+    const words=String(entry.displayName??id).trim().split(/\s+/)
+    const make=entry.make??(words.length>1?words.shift():id.split('_')[0])
+    return {slot,media:id,make,displayName:words.join(' ')||id}
+  })
+}
+
+const readJson=path=>JSON.parse(readFileSync(path,'utf8'))
+
 async function main(){
   const dbPath=option('--db',join(root,'forza','db','gamedbRC.slt'))
   const carsFolder=option('--cars',join(root,'forza','cars'))
   const out=option('--out',join(root,'local-assets','cars'))
+  const indexPath=option('--index',join(root,'forza','converted','cars_index.json'))
   const dry=process.argv.includes('--dry')
   for(const path of [dbPath,carsFolder])if(!existsSync(path))throw new Error(`${path} not found`)
+  const entries=existsSync(indexPath)?readJson(indexPath).cars:CARS.map(hand=>({id:hand.media}))
+  if(!Array.isArray(entries))throw new Error(`${indexPath} has no cars list`)
+  const previousPath=join(out,'index.json')
+  const hands=lineupFrom(entries,existsSync(previousPath)?readJson(previousPath).cars??[]:[])
+  console.log(`${hands.length} cars from ${existsSync(indexPath)?indexPath:'CARS (no index file)'}`)
   const {DatabaseSync}=await import('node:sqlite')
   const db=new DatabaseSync(dbPath,{readOnly:true})
-  const raws=CARS.map(hand=>readRaw(db,hand.media,carsFolder))
+  const raws=hands.map(hand=>readRaw(db,hand.media,carsFolder))
+  const fitted=CARS.map(hand=>raws[hands.findIndex(h=>h.media===hand.media)]??readRaw(db,hand.media,carsFolder))
   db.close()
-  const factors=globalFactors(raws)
+  const factors=globalFactors(fitted)
   console.log('Global factors:',Object.entries(factors).map(([k,v])=>`${k} ${v}`).join(', '))
   const index=[]
-  for(const [i,hand] of CARS.entries()){
+  for(const [i,hand] of hands.entries()){
     let def=convertCar(raws[i],hand,factors)
     // A model you supplied (art/import_glb.py) comes before a designed body
     // (art/coachwork_local.py). Its sidecar is the source of the hard points.
@@ -426,7 +498,7 @@ async function main(){
     }
     index.push({slot:def.slot,id:def.id})
   }
-  console.log('\nEstimated in every spec: '+convertCar(raws[0],CARS[0],factors).estimated.join('; '))
+  console.log('\nEstimated in every spec: '+convertCar(raws[0],{...hands[0],tuning:undefined},factors).estimated.join('; '))
   if(dry)console.log('\nDry run: nothing written.')
   else{
     writeFileSync(join(out,'index.json'),JSON.stringify({cars:index},null,1)+'\n')

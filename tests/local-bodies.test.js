@@ -4,8 +4,6 @@ import {existsSync,readFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {Euler,Matrix4,Quaternion,Vector3} from 'three'
 import {applyCar,bodies} from '../src/cars/index.js'
-import {Motor,vehicleData} from '../src/motor.js'
-import {Drive} from '../src/drive.js'
 import {makeGauge} from './fender-gauge.js'
 
 // Local development only. The original bodies that art/coachwork_local.py
@@ -18,16 +16,22 @@ const entries=existsSync(new URL('index.json',root))?read(new URL('index.json',r
   .filter(({id,spec})=>spec.model?.body&&existsSync(new URL(`${id}/${spec.model.body}.car`,root))):[]
 const skip=entries.length?false:'no local car has its own body'
 
+// Every car joins the lineup before the game modules load, as in the dev
+// game: they size their tables by it (fleet.js firstTraffic).
+for(const {id,spec} of [...entries].sort((a,b)=>a.spec.slot-b.spec.slot)){
+  applyCar(spec)
+  bodies[spec.slot]={url:`/local-assets/cars/${id}/${spec.model.body}`,info:read(new URL(`${id}/${spec.model.body}.json`,root))}
+}
+const {Motor,vehicleData}=await import('../src/motor.js')
+const {Drive}=await import('../src/drive.js')
+
 const models=[]
 if(!skip){
   const original=globalThis.fetch
   globalThis.fetch=async path=>new Response(await readFile(new URL(
     String(path).startsWith('/local-assets/')?'..'+path:'../public/'+path,import.meta.url)))
   try{
-    for(const {id,spec} of entries){
-      applyCar(spec)
-      const url=`/local-assets/cars/${id}/${spec.model.body}`
-      bodies[spec.slot]={url,info:read(new URL(`${id}/${spec.model.body}.json`,root))}
+    for(const {spec} of entries){
       models.push({spec,info:bodies[spec.slot].info,full:await vehicleData(spec.slot),lite:await vehicleData(spec.slot,true)})
     }
   }finally{globalThis.fetch=original}
@@ -35,6 +39,21 @@ if(!skip){
 
 const {abs,max,min,hypot}=Math
 const near=(a,b,tol,what)=>assert.ok(abs(a-b)<tol,`${what}: ${a} differs from ${b}`)
+// The roof's height over the middle of the car on the centre line, read from
+// the surface: a coarse distant body may have no vertex on the line up there.
+function centreRoof(geometry){
+  const p=geometry.attributes.position,index=geometry.index
+  const n=index?index.count:p.count,at=k=>index?index.getX(k):k
+  let roof=0
+  for(let t=0;t<n;t+=3)for(let j=0;j<3;j++){
+    const a=at(t+j),b=at(t+(j+1)%3),xa=p.getX(a),xb=p.getX(b)
+    if(abs(xa)<.05&&abs(p.getZ(a))<.4)roof=max(roof,p.getY(a))
+    if((xa<0)===(xb<0))continue
+    const s=xa/(xa-xb)
+    if(abs(p.getZ(a)+(p.getZ(b)-p.getZ(a))*s)<.4)roof=max(roof,p.getY(a)+(p.getY(b)-p.getY(a))*s)
+  }
+  return roof
+}
 
 test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>{
   for(const {spec,info,full,lite} of models){
@@ -53,12 +72,21 @@ test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>
       near(hi.z,spec.dimensions.tail,.03,what+' tail')
       near(-lo.z,spec.dimensions.nose,.03,what+' nose')
       // A designed body is exactly symmetric; a model you supplied may not
-      // be (two different mirrors, say), within a few centimetres.
+      // be, within a few centimetres. Measured without the mirrors, which on
+      // a model may differ side to side.
       const designed=info.source!=='model'
-      near(hi.x,-lo.x,designed?.002:.03,what+' symmetry')
+      assert.ok(info.housing,what+' has a mirror housing')
+      const [x0,y0,y1,z0,z1]=info.housing
+      let left=0,right=0
+      const q=data.body.attributes.position
+      for(let k=0;k<q.count;k++){
+        const x=q.getX(k),y=q.getY(k),z=q.getZ(k)
+        if(abs(x)>x0&&y>=y0&&y<=y1&&z>=z0&&z<=z1)continue
+        if(x>0)right=max(right,x);else left=max(left,-x)
+      }
+      near(right,left,designed?.002:.03,what+' symmetry')
       // A mirror reaches past the bodywork beneath it by its arm and housing.
       // Measured locally: a design's wing may swell to full width under it.
-      const [,y0,y1,z0,z1]=info.housing,q=data.body.attributes.position
       let mirror=0,side=0
       for(let k=0;k<q.count;k++){
         const x=abs(q.getX(k)),y=q.getY(k),z=q.getZ(k)
@@ -67,13 +95,12 @@ test('Each own body matches its spec, its sidecar and its car frame',{skip},()=>
         else if(y>.3&&y<y0-.06)side=max(side,x)
       }
       if(designed)assert.ok(mirror-side>.08&&mirror-side<.2,`${what}: mirror reaches ${(mirror-side).toFixed(3)} m past the body beneath it`)
-      else assert.ok(mirror-side>.01,`${what}: the mirror housing holds no mirror`)
+      // A model's mirrors may sit inboard of a wide wing; the housing must hold them.
+      else assert.ok(mirror>x0+.01,`${what}: the mirror housing holds no mirror`)
       // A model keeps its own stance: only its splitter may sit this low.
       assert.ok(lo.y>(designed?.1:.03),what+' ground clearance')
-      let roof=0
-      const p=data.body.attributes.position
-      for(let k=0;k<p.count;k++)if(abs(p.getX(k))<.05&&abs(p.getZ(k))<.4)roof=max(roof,p.getY(k))
-      near(roof,info.height,.02,what+' roof')
+      // A model's roof may carry an antenna base or a scoop above it.
+      near(centreRoof(data.body),info.height,designed?.02:.04,what+' roof')
     }
     assert.ok(full.calipers,info.design+' calipers are separable')
   }
@@ -124,11 +151,13 @@ test('Headlamps, tail, brake and reversing lamps and the plate sit where the sha
       }
       // A model you supplied carries no Strada registration plate. Its tail
       // lamps may also be its brake lamps: the tail finish brightens under
-      // braking, so a separate brake-only finish is optional there.
+      // braking, so a separate brake-only finish is optional there. Some
+      // models have no separate reversing lamp, so that is optional too.
       const model=info.source==='model'
       for(const side of found){
         if(model&&side.has('tail'))side.delete('brake')
-        assert.deepEqual(side,new Set(model?['headlamp','reverse','tail']:['plate','headlamp','reverse','brake','tail']),info.design)
+        if(model)side.delete('reverse')
+        assert.deepEqual(side,new Set(model?['headlamp','tail']:['plate','headlamp','reverse','brake','tail']),info.design)
       }
     }
   }

@@ -9,6 +9,7 @@
     "local:build": "node tools/local-build.mjs",
     "local:serve": "node tools/local-server.mjs --open",
     "local:install": "node tools/local-install.mjs",
+    "local:cars": "node tools/local-cars.mjs",
     "build": "vite build --base=./",
     "portable": "npm run build && node tools/portable.mjs",
     "preview": "vite preview --host 127.0.0.1",

@@ -4,7 +4,7 @@ import {advanceWiper} from './cockpit-weather.js'
 import {Roadside} from './sonic-sites.js'
 import {altitude,bank,blend,bridges,clamp,forests,mix,noise,smooth,terrainHeight,towns,tunnelShade} from './route.js'
 import {railKind} from './rails.js'
-import {soundCharacters} from './cars/index.js'
+import {engineSounds} from './cars/index.js'
 import {firstTraffic} from './fleet.js'
 
 const {abs,max,min,hypot,floor}=Math
@@ -15,8 +15,8 @@ const commuter=[
   {redline:6040,gears:[48,77,116,156,213,263]},
   {redline:4680,gears:[36,63,97,135,174,208]}
 ]
-// By Verona engine character, then by traffic vehicle.
-const cylinders=[6,10,6],commuterCylinders=[4,6,4]
+// A garage car fires as many cylinders as its own engine has; then by traffic vehicle.
+const commuterCylinders=[4,6,4]
 const listenerGain=[1,.872,.823,.72,.92]
 // Basins are set back from the chapels and clock towers in villages.js.
 const basins=[[3356.438,1],[8208.227,-1],[10912.227,1],[21768.438,-1]]
@@ -303,7 +303,7 @@ export class SonicState{
       const falloff=(1-smooth(53,91,dist))/(1+(dist/6.56)**1.62)
       const tail=clamp(dz*inv*facing,-1,1)
       p[k]=(.288+.227*p[110]+.116*load+.21*rush)*falloff*(1+.133*tail)*(1-.19*cut)
-      p[k+1]=clamp(rpm,620,8900)*(local?commuterCylinders[j]:cylinders[soundCharacters[id]]??6)/120*doppler
+      p[k+1]=clamp(rpm,620,8900)*(local?commuterCylinders[j]:engineSounds[id]?.spacing.length??6)/120*doppler
       p[k+2]=pan
       p[k+3]=.81*rush+.49*min(1.37,abs(t.speed)/65)
       p[q]=id
