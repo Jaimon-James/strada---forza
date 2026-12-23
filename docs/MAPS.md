@@ -58,6 +58,14 @@ A median above 0 puts a concrete barrier on the centreline: the published New Je
 - **Debris.** Chips and sparks bounce off the foot back to the side they came from, or fly over the top (`crash-road.js`, `debris.js`).
 - **Surface.** The road shader darkens the asphalt by the foot, and leaves keep off it.
 
+### Lanes for cars
+
+Cars keep the main route's offsets within a lane and add `laneShift(i)`, lane i's centre less 2.033 m: exactly 0 on the main route, so its traffic, starts and races keep every bit.
+- **Traffic.** On a road with more than one lane each way, each car draws a lane when it appears and keeps to it; oncoming cars mirror it. A one-lane road draws nothing extra, so the main route's traffic is unchanged.
+- **The player.** Starts in the outermost lane (`START_LANE`, keep right), and a recovery comes back in the lane they were in (`laneAt`).
+- **Cruise control.** Holds the lane it was switched on in. It overtakes across the centre line only on a two-lane road without a median; elsewhere it follows until lane changes come in (step 4).
+- **Races and two-player drives.** They line up on one carriageway: the field (`FIELD`) is centred on its middle, and the drivers' lines and limits are offsets from there. On the main route the field is the whole road, as before.
+
 `src/maps/larga.js` is the test road with three 3.6 m lanes each way, a 1.2 m median with a barrier and 2.4 m shoulders.
 
 ## A map's shape
@@ -75,4 +83,4 @@ See the comment at the top of `src/maps/schema.js`. `checkMap` enforces:
 
 - **Bridges, tunnels, towns and creeks on a map.** Their meshes are baked for the main route, so a map's lists stay empty for now. Forests work.
 - **Lighting and sky.** They are still set for the lake valley, and the sky keeps its mountain silhouettes.
-- **Lanes for cars.** Traffic, the rival and the start position still use the main route's lane (step 2c).
+- **Lane changes.** Traffic and cruise control keep their lanes; changing lanes, and traffic speeds and spacing for a freeway, come in step 4.

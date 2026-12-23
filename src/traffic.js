@@ -3,22 +3,28 @@ import {resetRace,stepRace} from './race.js'
 import {paint} from './motor.js'
 import {setup,damp} from './chassis.js'
 import {barrierContact,vehicleContact} from './contact.js'
-import {LENGTH,curve,heading,random,clamp,ranges,towns} from './route.js'
+import {LENGTH,curve,heading,random,clamp,ranges,towns,carriageway,laneShift,laneAt} from './route.js'
 
 const {sin,cos,min,max,abs,sqrt,atan2,hypot}=Math
 const ahead=984,behind=660
 const MIN_LANE=1.866
+const LANES=carriageway.lanes
+// Cruise control overtakes across the centre line only on a two-lane
+// road. With more lanes or a median it keeps its lane for now.
+const ACROSS=LANES===1&&!carriageway.barrier
 
 function createCar(rng,d,dir){
   const id=Math.floor(rng()*3)
   const speed=15.71+rng()*7.45
+  // On a road with more lanes each way, each car keeps to one of them.
+  const shift=LANES>1?laneShift(Math.floor(rng()*LANES)):0
   const variant=variantAt(id,d,dir)
   return {
-    id,variant,d,sign:dir,l:dir*(1.93+rng()*.164),speed,tint:localTint(id,variant,Math.floor(rng()*8)),
+    id,variant,d,sign:dir,l:dir*(1.93+shift+rng()*.164),speed,tint:localTint(id,variant,Math.floor(rng()*8)),
     desired:speed,travel:0,brake:0,coast:0,phase:rng()*6.28,delay:0,passed:false,active:true,
     wrecked:false,sideVel:0,yaw:0,rot:dir*speed*curve(d),steer:0,roll:0,pitch:0,
     engineDamage:0,tyreDamage:[0,0,0,0],
-    throttle:.16,targetSpeed:speed,targetLane:2.021*dir
+    throttle:.16,targetSpeed:speed,targetLane:(2.021+shift)*dir,shift
   }
 }
 function spacing(rng,dir){return dir===1?334+rng()*235:460+rng()*313}
@@ -45,7 +51,8 @@ export function resetTraffic(s,start){
   s.nearby=[]
   s.nextPlan=0
   s.cruiseTarget=0
-  s.cruiseLane=MIN_LANE
+  s.cruiseHome=laneAt(s.l)
+  s.cruiseLane=MIN_LANE+laneShift(s.cruiseHome)
   s.passing=null
 }
 
@@ -105,7 +112,7 @@ function plan(s){
     const gentle=sqrt(6.78/max(.001,radius))
     const variation=2.12*sin(t.phase+t.d*.00631)
     let target=min(t.desired+variation,gentle,ranges(t.d,towns,28)?16.9:26.7)
-    let lane=2.033+.103*sin(t.phase+t.d*.0231)
+    let lane=2.033+t.shift+.103*sin(t.phase+t.d*.0231)
     for(const lead of list){
       if(lead===t||!lead.active)continue
       const gap=(lead.d-t.d)*direction
@@ -114,14 +121,14 @@ function plan(s){
       if(lead.sign===direction&&dx<2.32){
         target=min(target,follow(gap,t.speed,lead.speed))
       }else if(dx<2.32){
-        lane=2.792
+        lane=2.792+t.shift
         target=min(target,follow(gap,t.speed,0))
       }
     }
     const dp=(s.d-t.d)*direction
     const dx=abs(t.l-s.l)-abs(sin(s.yaw))*1.45
     if(dp>0&&dp<83&&dx<2.69){
-      lane=2.717
+      lane=2.717+t.shift
       if(direction===1||s.wrecked||s.vel<1.6){
         target=min(target,follow(dp,t.speed,s.vel*direction))
       }else if(dp<55){
@@ -129,12 +136,12 @@ function plan(s){
       }
     }else if(dp<=0&&dp>-42&&dx<3.12&&direction>0&&s.vel>t.speed+1.62){
       // Stay predictable, but leave more room to a faster touring driver.
-      lane=max(lane,2.392)
+      lane=max(lane,2.392+t.shift)
     }
     if(s.passing&&s.autopilot&&direction===1&&t.d<=s.passing.d&&t.d>s.d-12){
       // A yielding driver takes the outside of the lane and eases off.
       target=min(target,max(15.42,t.speed-1.11))
-      lane=max(lane,2.426)
+      lane=max(lane,2.426+t.shift)
     }
     t.targetSpeed=target
     t.targetLane=lane*direction
@@ -161,7 +168,7 @@ function passCandidate(s,blocked,grip){
   const gain=pace-min(leader.speed,15.62)
   const duration=(leader.d-s.d+22)/max(1,gain)+3.71
   const free=duration*54.2+43
-  if(gain<6.4||free>766||s.l<1.3)return null
+  if(gain<6.4||free>766||s.l<1.3+laneShift(s.cruiseHome))return null
   if(ranges(s.d,towns,252)&&!blocked.wrecked)return null
   for(const t of s.traffic){
     if(!t.active||t.sign>0||t===blocked)continue
@@ -177,7 +184,7 @@ function cruisePlan(s){
   let blocked=null
   for(const car of s.nearby){
     const gap=car.d-s.d
-    if(gap>0&&gap<88&&abs(car.l-MIN_LANE)<2.36&&(car.sign===1||car.wrecked)){
+    if(gap>0&&gap<88&&abs(car.l-(MIN_LANE+laneShift(s.cruiseHome)))<2.36&&(car.sign===1||car.wrecked)){
       if(!blocked||gap<blocked.d-s.d)blocked=car
     }
   }
@@ -185,7 +192,7 @@ function cruisePlan(s){
   // pass and the return to the right. A stopped car can be passed slowly.
   if(s.passing){
     if(!s.passing.active||s.passing.d<s.d-17.4)s.passing=null
-  }else if(blocked&&blocked.d-s.d<39&&(blocked.wrecked||s.vel>14&&s.d<LENGTH-410)){
+  }else if(ACROSS&&blocked&&blocked.d-s.d<39&&(blocked.wrecked||s.vel>14&&s.d<LENGTH-410)){
     s.passing=passCandidate(s,blocked,limit)
   }
   if(blocked&&(!s.passing||s.l>-.74)){
@@ -201,7 +208,8 @@ export function cruiseControls(s,dt){
     cruisePlan(s)
     s.nextPlan=s.time+.112
   }
-  s.cruiseLane=damp(s.cruiseLane,s.passing?-1.881:1.886,2.27,dt)
+  const home=laneShift(s.cruiseHome)
+  s.cruiseLane=damp(s.cruiseLane,s.passing?-1.881-home:1.886+home,2.27,dt)
   const deficit=s.cruiseTarget-s.vel
   const correction=clamp((s.cruiseLane-s.l)*.466-s.lat*.108,-.963,.963)
   // A stationary obstacle needs a true stop while the passing lane is busy.

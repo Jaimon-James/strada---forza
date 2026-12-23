@@ -3,7 +3,7 @@ import {stepCoat} from './patina.js'
 import {RailHistory} from './rails.js'
 import {resetRide} from './ride.js'
 import {lineup} from './motor.js'
-import {clamp,heading,stageAt,STAGE,LENGTH} from './route.js'
+import {clamp,heading,stageAt,STAGE,LENGTH,laneShift,laneAt,START_LANE,FIELD} from './route.js'
 import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
 import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
@@ -70,7 +70,7 @@ export class Drive {
     const d=mode==='race'?0:clamp(distance,0,LENGTH)
     this.hitHistory.clear()
     this.rails=new RailHistory()
-    Object.assign(this,{mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
+    Object.assign(this,{mode,d,l:1.38+laneShift(START_LANE),time:0,idle:0,penalty:0,runTime:0,peak:0,
       started:false,finished:false,sector:stageAt(d),entry:d,passes:0,
       sectorTimes:[],sectorPeaks:[],legPeak:0,lastGate:0,autopilot:false,valid:d===0,prevHeading:heading(d)})
     if(this.weather!=null)climate(this,this.weather,d)
@@ -93,7 +93,8 @@ export class Drive {
     this.penalty+=penalty
     // Search backwards, never skip metres of the timed course. Stay in
     // the forward lane and clear both wrecks and following traffic.
-    const l=this.pair?.host?-1.786:1.786
+    // Alone, come back in the lane you were in.
+    const l=this.pair?FIELD.mid+(this.pair.host?-1.786:1.786):1.786+laneShift(laneAt(this.l))
     let d=this.d
     for(let i=0;i<21;i++){
       const occupied=this.nearby.some(t=>{
@@ -116,6 +117,7 @@ export class Drive {
     this.passing=null
     this.nextPlan=0
     this.cruiseLane=l
+    this.cruiseHome=laneAt(l)
     this.updateTraffic(0)
     this.event('recover',{penalty})
   }
@@ -125,6 +127,7 @@ export class Drive {
     this.passing=null
     this.nextPlan=0
     this.cruiseLane=this.l
+    this.cruiseHome=laneAt(this.l)
     if(this.autopilot)this.valid=false
     this.event('pilot',this.autopilot)
     return this.autopilot

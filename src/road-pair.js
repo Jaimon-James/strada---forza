@@ -1,4 +1,4 @@
-import {clamp,curve,LENGTH} from './route.js'
+import {clamp,curve,LENGTH,WIDEN} from './route.js'
 import {receiveReaction} from './contact.js'
 import {designFor} from './livery.js'
 import {sharedPaint} from './motor.js'
@@ -86,7 +86,7 @@ function advance(p,dt){
   const k=curve(p.d)
   const deltaD=dx*dt/max(.75,1-k*p.l)
   p.d=clamp(p.d+deltaD,0,LENGTH)
-  p.l=clamp(p.l+dy*dt,-4.7,4.7)
+  p.l=clamp(p.l+dy*dt,-4.7-WIDEN,4.7+WIDEN)
   p.yaw=wrap(p.yaw+p.rot*dt-k*deltaD)
 }
 function newPeer(){

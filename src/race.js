@@ -2,9 +2,13 @@ import {climate} from './climate.js'
 import {damp,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact} from './contact.js'
 import {lineup,paint} from './motor.js'
-import {LENGTH,clamp,curve,smooth} from './route.js'
+import {LENGTH,clamp,curve,smooth,FIELD} from './route.js'
 
 const {abs,cos,sin,max,min,sign,sqrt}=Math
+// Drivers plan across the field (FIELD in route.js): offsets from its
+// middle, which is the centreline on the main route.
+const MID=FIELD.mid,HALF=FIELD.half
+const at=b=>b.l-MID
 export const difficultyNames=['Club','Pro']
 export const raceGrid=[
   {name:'G. Serra',carId:1,tint:1},
@@ -57,7 +61,7 @@ class Opponent {
     this.car=lineup[this.id]
     this.railPaint=paint(this.tint).toArray()
     this.side=i%2?1:-1
-    this.l=this.targetLane=this.lane=this.side*1.67
+    this.l=this.targetLane=this.lane=MID+this.side*1.67
     this.d=this.before=(2-(i>>1))*17.5
     this.time=this.delay=this.travel=this.commit=0
     this.repairs=0
@@ -96,7 +100,7 @@ export function resetRace(s){
   const level=s.difficulty===1?1:0
   const order=[]
   s.traffic=[]
-  s.l=1.67
+  s.l=MID+1.67
   for(let i=0;i<raceGrid.length;i++){
     const t=new Opponent(s,i,level)
     s.traffic.push(t)
@@ -139,9 +143,9 @@ function openSide(s,t,side,gap,leader){
     if(b===t||b===leader||b.finished)continue
     const dz=b.d-t.d
     if(dz< -12-max(0,b.vel-t.vel)*1.3||dz>min(86,gap+14))continue
-    if(dz< -5.3&&b.vel<2&&b.l*side<.4)continue
-    if(b.l*side<-.68&&(!row.car||b.side!==side))continue
-    if(abs(b.l)<.68&&dz>5.6&&abs(b.l-t.l)<2.78)continue
+    if(dz< -5.3&&b.vel<2&&at(b)*side<.4)continue
+    if(at(b)*side<-.68&&(!row.car||b.side!==side))continue
+    if(abs(at(b))<.68&&dz>5.6&&abs(b.l-t.l)<2.78)continue
     return false
   }
   return true
@@ -170,7 +174,7 @@ function plan(s,t){
     const v=leadingSpeed(leader),closure=max(0,u-v)
     if(gap<min(125,40+closure*2.07)&&
         (v<free-.86||closure>1.2||leader.wrecked||leader.delay>.12)){
-      const choice=abs(leader.l)>.56?-sign(leader.l):side
+      const choice=abs(at(leader))>.56?-sign(at(leader)):side
       if(openSide(s,t,choice,gap,leader)){
         side=choice
         t.commit=t.time+2.42
@@ -184,8 +188,8 @@ function plan(s,t){
   const line=clamp(apex,-1,1)*1.39+.29*side
   const paired=close||t.d<72||t.time<t.commit
   let lane=paired?1.87*side:line
-  if(!paired&&abs(t.l)>.83)side=sign(t.l)
-  let low=-2.87,high=2.87
+  if(!paired&&abs(at(t))>.83)side=sign(at(t))
+  let low=-HALF,high=HALF
   for(const row of race.order){
     const b=row.car||s
     if(b===t||b.finished)continue
@@ -198,25 +202,25 @@ function plan(s,t){
       side=sign(t.l-b.l)
       lane=side*1.9
       t.commit=max(t.commit,t.time+.64)
-      if(side>0)low=max(low,b.l+margin+.3)
-      else high=min(high,b.l-margin-.3)
-    }else if(dz>0&&abs(b.l)<.79&&v<free-1){
-      if(side>0)low=max(low,b.l+margin+.34)
-      else high=min(high,b.l-margin-.34)
+      if(side>0)low=max(low,at(b)+margin+.3)
+      else high=min(high,at(b)-margin-.3)
+    }else if(dz>0&&abs(at(b))<.79&&v<free-1){
+      if(side>0)low=max(low,at(b)+margin+.34)
+      else high=min(high,at(b)-margin-.34)
     }
   }
   // Keep the entire open corridor when two cars split around a stopped
   // vehicle. Neither driver should steer back into it to make room for
   // the car passing on its far side.
   if(low<=high)lane=clamp(lane,low,high)
-  lane=clamp(lane,-2.87,2.87)
+  lane=clamp(lane,-HALF,HALF)
   for(const row of race.order){
     const b=row.car||s
     if(b===t||b.finished)continue
     const dz=b.d-t.d
     if(dz<=0||dz>139)continue
     const v=leadingSpeed(b),margin=clearance(b),overlap=abs(t.l-b.l)
-    const onLine=abs(lane-b.l)<margin
+    const onLine=abs(lane-at(b))<margin
     if(overlap>margin+.08&&!onLine)continue
     // A following driver's service brake retains space for an emergency
     // stop, but releases progressively once a new lane is actually clear.
@@ -232,7 +236,7 @@ function plan(s,t){
   }
   t.side=side
   t.targetSpeed=target
-  t.targetLane=lane
+  t.targetLane=MID+lane
 }
 
 function navigate(t,dt){

@@ -1,7 +1,7 @@
 import {PrivateLink,arrival,normalizeCode,roomText,validTicket} from './private-link.js'
 import {RoadPair,readFrame} from './road-pair.js'
 import {scanCode} from './invite-qr.js'
-import {sections,stageAt,STAGE,LENGTH,clamp} from './route.js'
+import {sections,stageAt,STAGE,LENGTH,clamp,FIELD} from './route.js'
 import {lineup} from './motor.js'
 import {icon} from './icons.js'
 
@@ -141,8 +141,8 @@ export class Duo{
     if(prev)s.pair.resume(prev)
     if(!a.menu.page)a.clearInput()
     a.restart(station,'pair')
-    s.l=l.host?-1.68:1.68
-    if(prev&&prev.d<LENGTH-8)s.l=clamp(prev.l,-2.85,2.85)
+    s.l=FIELD.mid+(l.host?-1.68:1.68)
+    if(prev&&prev.d<LENGTH-8)s.l=clamp(prev.l,FIELD.mid-FIELD.pair,FIELD.mid+FIELD.pair)
     this.locked=true
     this.code=''
     this.notice=''
@@ -230,7 +230,7 @@ export class Duo{
     const peer=s.pair,life=peer.life
     a.restart(station,'pair')
     s.pair=peer
-    s.l=t.l>=0?-1.73:1.73
+    s.l=FIELD.mid+(t.l-FIELD.mid>=0?-1.73:1.73)
     if(peer.life===life)peer.resetCar()
     this.locked=false
     a.hud.toast('Back together',1.8)

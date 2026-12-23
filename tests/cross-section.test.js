@@ -187,3 +187,67 @@ test('A divided road has a median barrier that turns cars and debris back',()=>{
     for(const {side,l} of plain.chips)assert.ok(l*side< -.4,'chips cross the centre line')
   }
 })
+
+test('Cars keep to a wide road\'s lanes, and the main route keeps its own',()=>{
+  const script=`
+    const r=await import('./src/route.js')
+    const {Drive,TICK}=await import('./src/drive.js')
+    const make=(traffic=false)=>{
+      const events=[]
+      const s=new Drive((kind,data)=>events.push({kind,data}))
+      s.trafficEnabled=traffic
+      s.select(0)
+      return {s,impacts:()=>events.filter(e=>e.kind==='impact'&&!e.data.traffic).length}
+    }
+    // Lanes the traffic draws, each way, over many stretches of road.
+    const lanes={}
+    const {s}=make(true)
+    for(let d=200;d<2400;d+=137){
+      s.reset(d,'drive')
+      for(const t of s.traffic){
+        const k=(t.sign>0?'+':'-')+r.laneAt(t.l)
+        lanes[k]=(lanes[k]||0)+1
+        if(r.laneAt(t.targetLane)!==r.laneAt(t.l)||Math.sign(t.targetLane)!==t.sign)lanes.bad=(lanes.bad||0)+1
+      }
+    }
+    s.reset(300,'drive')
+    const start=s.l
+    s.toggleCruise()
+    for(let i=0;i<Math.round(20/TICK);i++)s.tick({})
+    const cruise={l:s.l,passing:!!s.passing,home:s.cruiseHome}
+    s.l=r.carriageway.centres[1]+.4
+    s.recover()
+    const back=s.l
+    const race=make()
+    race.s.reset(0,'race')
+    const grid=[race.s.l,...race.s.traffic.map(t=>t.l)]
+    race.s.started=true
+    let lo=Infinity,hi=-Infinity
+    for(let i=0;i<Math.round(15/TICK);i++){
+      race.s.tick({throttle:1})
+      for(const t of race.s.traffic){lo=Math.min(lo,t.l);hi=Math.max(hi,t.l)}
+    }
+    console.log(JSON.stringify({field:r.FIELD,startLane:r.START_LANE,centres:r.carriageway.centres,
+      barrier:r.carriageway.barrier,pave:r.PAVE,lanes,start,cruise,back,grid,lo,hi,raceImpacts:race.impacts()}))`
+  const main=onMap('',script)
+  assert.deepEqual(main.field,{mid:0,half:2.87,pair:2.85})
+  assert.equal(main.start,1.38)
+  assert.equal(main.back,1.786)
+  assert.deepEqual(main.grid.slice(0,3),[1.67,-1.67,1.67])
+  assert.deepEqual(Object.keys(main.lanes).sort(),['+0','-0'])
+  const larga=onMap('larga',script)
+  const [inner,middle,outer]=larga.centres
+  assert.equal(larga.startLane,2)
+  assert.ok(Math.abs(larga.start-(outer-.653))<1e-9,'the player starts in the outer lane')
+  assert.equal(larga.lanes.bad,undefined,'each car aims at its own lane')
+  for(const k of ['+0','+1','+2','-0','-1','-2'])assert.ok(larga.lanes[k]>0,`traffic uses lane ${k}`)
+  assert.ok(Math.abs(larga.cruise.l-outer)<.6&&!larga.cruise.passing,'cruise control keeps its lane')
+  assert.ok(Math.abs(larga.back-(middle-.247))<1e-9,'a recovery returns to the same lane')
+  const {mid,half}=larga.field
+  assert.ok(Math.abs(mid-(larga.barrier+larga.pave)/2)<1e-9)
+  for(const l of larga.grid)assert.ok(l>larga.barrier+1&&l<larga.pave-1,'the grid lines up on one carriageway')
+  assert.ok(larga.lo>mid-half-.3&&larga.hi<mid+half+.3,'the race stays on its carriageway')
+  assert.equal(larga.raceImpacts,0,'no barrier or rail strikes')
+  assert.equal(main.raceImpacts,0)
+  assert.ok(inner<middle&&middle<outer)
+})

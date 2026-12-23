@@ -1,7 +1,7 @@
 import {Vector3, MathUtils} from 'three'
 import {chosenMap} from './maps/index.js'
 import {ROUTE_PAD,checkProfile} from './maps/schema.js'
-import {crossSection,MAIN} from './cross-section.js'
+import {crossSection,nearestLane,MAIN} from './cross-section.js'
 export const {clamp,lerp}=MathUtils
 export const mix=lerp
 export const TAU=Math.PI*2
@@ -30,6 +30,14 @@ export const outward=l=>l+Math.sign(l)*WIDEN
 // How far the outer edge line moved: a driver's eye in the outer lane
 // sits this much further out than on the main route (exactly 0 there).
 export const LINE_SHIFT=carriageway.edgeLine-3.937
+// Lane i's centre less the main route's lane centre. Cars keep their
+// old offsets within a lane and add this, exactly 0 on the main route.
+export const laneShift=(i=0)=>carriageway.centres[i]-MAIN.centres[0]
+export const laneAt=l=>nearestLane(carriageway,l)
+// The player starts in the outermost lane: keep right.
+export const START_LANE=carriageway.lanes-1
+// Where a race or a two-player drive lines up (cross-section.js).
+export const FIELD=carriageway.field
 const passo={}
 passo.sections=[
   {name:'Lago di Sera',label:'Lakeside',start:0},

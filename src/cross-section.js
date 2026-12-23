@@ -31,7 +31,8 @@ export const MAIN=Object.freeze({
   centres:Object.freeze([2.033]),
   lines:Object.freeze([Object.freeze({at:0,dashed:true}),Object.freeze({at:3.937,dashed:false})]),
   // Road mesh columns on one side; the strip mirrors them.
-  columns:Object.freeze([0,2.36,3.96,4.585])
+  columns:Object.freeze([0,2.36,3.96,4.585]),
+  field:Object.freeze({mid:0,half:2.87,pair:2.85})
 })
 
 const LIMITS={lanes:[1,5],lane:[2.75,4.5],median:[0,6],shoulder:[.2,4]}
@@ -63,6 +64,12 @@ export function crossSection(road){
     for(let i=1;i<=steps;i++)columns.push(last+(target-last)*i/steps)
   }
   columns.push(pave+.335)
+  // A closed road's field of cars (a race, a two-player drive) spreads
+  // across one carriageway: mid is its middle, half how far a car's
+  // centre may go either side, 1.38 m in from the pavement edge as on
+  // the main route, and pair the same for the two-player start.
+  const inner=r.median>0?FOOT:-pave
+  const half=(pave-inner)/2-1.38
   return Object.freeze({
     lanes:r.lanes,lane:r.lane,median:r.median,shoulder:r.shoulder,dash:Object.freeze([...r.dash]),
     edgeLine,pave,rail:pave+.43,widen:pave-MAIN.pave,
@@ -70,8 +77,18 @@ export function crossSection(road){
     barrier:r.median>0?FOOT:0,
     centres:Object.freeze(Array.from({length:r.lanes},(_,i)=>r.median+(i+.5)*r.lane)),
     lines:Object.freeze(lines.map(line=>Object.freeze(line))),
-    columns:Object.freeze(columns)
+    columns:Object.freeze(columns),
+    field:Object.freeze({mid:(inner+pave)/2,half,pair:half-.02})
   })
+}
+
+// The lane whose centre is nearest offset l, counting out from the
+// centreline on either side.
+export function nearestLane(section,l){
+  const x=Math.abs(l),c=section.centres
+  let best=0
+  for(let i=1;i<c.length;i++)if(Math.abs(x-c[i])<Math.abs(x-c[best]))best=i
+  return best
 }
 
 // Height of the road mesh above the centreline profile at offset l: the
