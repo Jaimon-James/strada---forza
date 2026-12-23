@@ -100,7 +100,7 @@ export async function vehicleData(id,lite=false){
   const family=traffic?j:cars[id].model.shell
   const label=traffic?localVehicles[j]:lineup[id].name
   return prepareCalipers({id:family,variant:id,slot:traffic?j:id,kind:traffic?3+j:family,cockpit:traffic?j:cars[id].cockpit,
-    label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group(),local:own?.info})
+    rightHand:!traffic&&cars[id].driverSide==='right',label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group(),local:own?.info})
 }
 const vertexShader=/*glsl*/`
 varying vec3 vLocal,vWorld,vNormal,vFace;

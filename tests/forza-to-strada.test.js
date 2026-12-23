@@ -232,7 +232,30 @@ test('The lineup keeps the first three and earlier slots, and adds new cars in i
   const moved=lineupFrom(index,[{slot:3,id:'NEW_Gamma_03'}])
   assert.deepEqual(moved.slice(3).map(h=>h.media),['NEW_Gamma_03','NEW_Alpha_01','NEW_Beta_02'])
   assert.throws(()=>lineupFrom([{displayName:'No id'}]),/needs an id/)
+  // An entry may choose the interior and the driver's side.
+  const chosen=lineupFrom([...index,{id:'NEW_Right_04',displayName:'Maker Right',cockpit:2,driverSide:'right'},{id:CARS[1].media,cockpit:0}])
+  assert.deepEqual([chosen[6].cockpit,chosen[6].driverSide],[2,'right'])
+  assert.equal(chosen.find(h=>h.media===CARS[1].media).cockpit,0)
+  assert.throws(()=>lineupFrom([{id:'BAD_Car_01',cockpit:3}]),/cockpit must be 0, 1 or 2/)
+  assert.throws(()=>lineupFrom([{id:'BAD_Car_02',driverSide:'centre'}]),/driverSide/)
+  // Written out, as an index may have it.
+  const written=lineupFrom([{id:'NEW_Rhd_05',driverSide:'right-hand drive'},{id:'NEW_Lhd_06',driverSide:'Left-hand drive'},{id:'NEW_Short_07',driverSide:'RHD'}])
+  assert.deepEqual(written.slice(-3).map(h=>h.driverSide),['right','left','right'])
   assert.throws(()=>lineupFrom(Array.from({length:65},(_,i)=>({id:'CAR_'+i}))),/holds 64/)
+})
+
+test('A chosen cockpit and a right-hand drive reach the definition',()=>{
+  const factors={INERTIA_K:.757,GRIP_SCALE:1.1,AERO_SCALE:2e-4,DAMPING_SCALE:1.5}
+  const hand={slot:7,media:'MADE_UpCar_99',make:'Made',displayName:'Up Car',cockpit:2,driverSide:'right'}
+  const car=convertCar(madeUpRaw(),hand,factors)
+  assert.deepEqual(validateCar(car),[])
+  assert.deepEqual([car.cockpit,car.driverSide],[2,'right'])
+  assert.ok(!car.fromVerona.fields.includes('cockpit'))
+  const plain=convertCar(madeUpRaw(),{...hand,cockpit:undefined,driverSide:undefined},factors)
+  assert.equal(plain.driverSide,undefined)
+  assert.equal(plain.cockpit,cars[plain.fromVerona.base==='verona-corsa-6s'?0:plain.fromVerona.base==='verona-falco-r'?1:2].cockpit)
+  assert.ok(plain.fromVerona.fields.includes('cockpit'))
+  assert.ok(validateCar({...car,driverSide:'middle'}).some(e=>/driverSide/.test(e)))
 })
 
 test('A car past the first three takes its Verona base by formula and its own race number',()=>{

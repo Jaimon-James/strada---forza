@@ -21,6 +21,8 @@
  * @property {number} paint            Default paint index (motor.js `colours`).
  * @property {string} raceNumber       Number on the race livery.
  * @property {number} cockpit          Interior in cockpit.bin (0–2).
+ * @property {'left'|'right'} [driverSide] Where the driver sits; 'right' draws the cockpit
+ *   mirrored, with its dials and legends still reading normally. Default 'left'.
  * @property {CarModel} model
  * @property {{wheelbase:number,nose:number,tail:number,width:number,track?:{front:number,rear:number}}} dimensions
  *   m. nose and tail are the body's front and rear extent from the origin.
@@ -166,6 +168,7 @@ export function validateCar(car){
   need(Number.isInteger(car.year),'year must be an integer')
   need(Number.isInteger(car.paint)&&car.paint>=0,'paint must be a paint index')
   need([0,1,2].includes(car.cockpit),'cockpit must be 0, 1 or 2')
+  need(car.driverSide===undefined||['left','right'].includes(car.driverSide),"driverSide must be 'left' or 'right'")
   need(Array.isArray(car.estimated)&&car.estimated.every(x=>typeof x==='string'),'estimated must list field paths')
 
   for(const path of ['model.packet','model.shell'])number(path,x=>[0,1,2].includes(x),'a Verona body, 0, 1 or 2')

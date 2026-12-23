@@ -311,7 +311,8 @@ export function convertCar(raw,hand,factors){
     displayName:hand.displayName,make:hand.make,year:car.Year,
     description:describeEngine({config:raw.config.EngineConfig,cylinders,aspiration:raw.aspiration.Aspiration}),
     // A car past the first three wears its place in the lineup as its number.
-    paint:verona.paint,raceNumber:hand.slot<VERONA.length?VERONA[hand.slot].raceNumber:String(hand.slot+1),cockpit:verona.cockpit,
+    paint:verona.paint,raceNumber:hand.slot<VERONA.length?VERONA[hand.slot].raceNumber:String(hand.slot+1),cockpit:hand.cockpit??verona.cockpit,
+    ...(hand.driverSide==='right'?{driverSide:'right'}:{}),
     // The Verona body stands in until a model or designed body replaces it (applyBody).
     model:{...verona.model,standIn:true},
     dimensions:{
@@ -373,7 +374,7 @@ export function convertCar(raw,hand,factors){
     fromVerona:{base:verona.id,induction:breath.id,fields:[
       'model','dimensions.nose','dimensions.tail','dimensions.width','engine.responseTime (induction)','tyres.corneringStiffness',
       'tyres.aquaplaningSpeed','brakes.frontBias','brakes.cooling','brakes.fade','steering.maxAngle','audio.character','audio.lag',
-      ...(natural?[]:['audio.turbo (induction)']),'paint',...(hand.slot<VERONA.length?['raceNumber']:[]),'cockpit'
+      ...(natural?[]:['audio.turbo (induction)']),'paint',...(hand.slot<VERONA.length?['raceNumber']:[]),...(hand.cockpit===undefined?['cockpit']:[])
     ]},
     reference
   })
@@ -457,10 +458,19 @@ export function applyBody(def,body,file='body'){
 
 // One entry like those in CARS for each car in your index (entries: its
 // cars, each {id, displayName}, displayName make first, or {id, make,
-// displayName}). The cars in CARS come first, in their slots, with their
+// displayName}). An entry may also choose its interior: cockpit (0 Corsa 6S,
+// 1 Falco R, 2 Strale 82; otherwise its Verona base's) and driverSide
+// ('left' or 'right', or written out: 'right-hand drive', RHD). The cars in CARS come first, in their slots, with their
 // figures; a car already in the last index.json (previous) keeps its place,
 // so its saved colour, ghost and best times stay with it; new cars follow in
 // index order. Slots are packed from 0: a car you remove moves later ones up.
+export function sideOf(text){
+  if(text===undefined||text===null||text==='')return undefined
+  const side=String(text).trim().toLowerCase()
+  if(/^(left|lhd)\b/.test(side))return 'left'
+  if(/^(right|rhd)\b/.test(side))return 'right'
+  return null
+}
 export function lineupFrom(entries,previous=[]){
   const byId=new Map()
   for(const entry of entries){
@@ -474,12 +484,16 @@ export function lineupFrom(entries,previous=[]){
   for(const {id} of entries)add(id)
   if(order.length>64)throw new Error(`the index lists ${order.length} cars; the garage holds 64`)
   return order.map((id,slot)=>{
-    const known=CARS.find(hand=>hand.media===id)
-    if(known)return {...known,slot}
     const entry=byId.get(id)
+    if(entry.cockpit!==undefined&&![0,1,2].includes(entry.cockpit))throw new Error(`${id}: cockpit must be 0, 1 or 2`)
+    const side=sideOf(entry.driverSide)
+    if(side===null)throw new Error(`${id}: driverSide must be 'left' or 'right' (or 'left-hand drive', 'right-hand drive')`)
+    const interior={...(entry.cockpit!==undefined?{cockpit:entry.cockpit}:{}),...(side?{driverSide:side}:{})}
+    const known=CARS.find(hand=>hand.media===id)
+    if(known)return {...known,...interior,slot}
     const words=String(entry.displayName??id).trim().split(/\s+/)
     const make=entry.make??(words.length>1?words.shift():id.split('_')[0])
-    return {slot,media:id,make,displayName:words.join(' ')||id}
+    return {slot,media:id,make,displayName:words.join(' ')||id,...interior}
   })
 }
 

@@ -7,7 +7,7 @@ import {gunzipSync} from 'node:zlib'
 import * as T from 'three'
 import {Drive} from '../src/drive.js'
 import {LENGTH,sections,finishName} from '../src/route.js'
-import {loadCockpit,unpackCockpits} from '../src/cockpit.js'
+import {loadCockpit,unpackCockpits,mirrorIslands,READABLE} from '../src/cockpit.js'
 import {mechanicalReadings,paddleTravel,auxiliarySweep,consoleTravel,clutchTravel,makeInstruments} from '../src/cockpit-dials.js'
 import {instrumentGlyphs,label,measureLegend} from '../src/instrument-type.js'
 import {makeGrip} from '../src/cockpit-hands.js'
@@ -1344,3 +1344,60 @@ test('Cockpit integration follows car pose, actual units, telemetry, rain phase,
     assert.equal(controls.cracks.value+controls.foldA.value.y+controls.foldB.value.y,0)
   })
 })
+
+test('A right-hand-drive cabin flips each readable piece back across its own texture range',()=>{
+  // Two legend quads and a trim triangle sharing nothing.
+  const g=new T.BufferGeometry()
+  const uv=[.25,0, .375,0, .375,1, .25,1,  0,0, 1,0, 1,1, 0,1,  .1,.1, .2,.1, .1,.2]
+  const finish=[22,0,0, 22,0,0, 22,0,0, 22,0,0, 20,0,0, 20,0,0, 20,0,0, 20,0,0, 3,0,0, 3,0,0, 3,0,0]
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(33),3))
+  g.setAttribute('uv',new T.BufferAttribute(new Float32Array(uv),2))
+  g.setAttribute('finish',new T.BufferAttribute(new Float32Array(finish),3))
+  g.setIndex([0,1,2,2,3,0, 4,5,6,6,7,4, 8,9,10])
+  const m=mirrorIslands(g).attributes.mirrorU.array
+  // Flipped u is mirrorU - 1 - u: a legend tile maps .25 <-> .375.
+  for(let v=0;v<4;v++)epsilon(m[v]-1-uv[2*v],.625-uv[2*v])
+  for(let v=4;v<8;v++)epsilon(m[v],2)
+  for(let v=8;v<11;v++)assert.equal(m[v],0)
+  assert.equal(mirrorIslands(g),g,'computed once')
+  for(const [id,model] of decoded.entries()){
+    const cabin=mirrorIslands(model.cabin.clone()),finish=cabin.attributes.finish.array,mirror=cabin.attributes.mirrorU.array,u=cabin.attributes.uv.array
+    let readable=0
+    for(let v=0;v<mirror.length;v++){
+      if(!mirror[v])continue
+      readable++
+      assert(READABLE.has(finish[3*v]),names[id]+' flips only what is read')
+      const flipped=mirror[v]-1-u[2*v]
+      assert(flipped>=-1e-6&&flipped<=1+1e-6,names[id]+' keeps the flipped texture coordinate in range')
+    }
+    assert(readable>0,names[id]+' has dials and legends')
+  }
+})
+
+test('A right-hand-drive car sits in the mirrored cabin on the right, steering and shifting the right way',()=>useCockpit(({cockpit,cam,car,state,controls})=>{
+  state.select(1);state.reset(0,'drive')
+  Object.assign(state,{steer:.2,manual:true,gear:3,shift:.05,shiftLength:.1,downshift:false,ay:4})
+  const wheel=()=>cockpit.root.children[1].children[0].rotation.z
+  car.data={id:1,cockpit:1}
+  cockpit.update(state,cam,car)
+  const left={x:cam.position.x,eye:controls.cabinEye.value.clone(),wheel:wheel(),pull:controls.shiftPull.value.clone()}
+  assert(left.x<0,'a left-hand cabin seats the driver on the left')
+  car.data={id:1,cockpit:1,rightHand:true}
+  cockpit.update(state,cam,car)
+  assert.equal(cockpit.root.scale.x,-1)
+  assert.equal(controls.cabinMirror.value,1)
+  // The seat is across the car; the head sways the same way in the world.
+  epsilon(cam.position.x,left.x+.69)
+  epsilon(controls.cabinEye.value.x,-.69-left.eye.x)
+  // Mirrored, the wheel turns the other way in cabin coordinates: the same way on screen.
+  epsilon(wheel(),-left.wheel)
+  assert.deepEqual([controls.shiftPull.value.x,controls.shiftPull.value.y],[left.pull.y,left.pull.x])
+  // The cabin's view of the world passes through the mirror.
+  const e=controls.carInverse.value.elements
+  epsilon(e[0],-1)
+  car.data={id:1,cockpit:1}
+  cockpit.update(state,cam,car)
+  assert.equal(cockpit.root.scale.x,1)
+  assert.equal(controls.cabinMirror.value,0)
+  epsilon(cam.position.x,left.x)
+}))

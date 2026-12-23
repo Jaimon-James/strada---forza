@@ -106,6 +106,10 @@ Every drivable car now crackles when you lift off at high revs, bangs on a full-
 
 If a converted car's flames come from the wrong place, the importer has misread its exhaust. Measure the outlets again with `blender -b --factory-startup --python art/coachwork.py -- import outlets <slot>`, then run `node tools/forza-to-strada.mjs`.
 
+## Cockpits
+
+Each car uses one of Strada's three cockpits: 0 Corsa 6S, 1 Falco R or 2 Strale 82. To change one, set `"cockpit"` on that car's entry in `forza/converted/cars_index.json`, then run `node tools/forza-to-strada.mjs` and reload. A car whose entry says `"driverSide": "right-hand drive"` (the M600) sits on the right, in a mirrored cockpit whose dials, screens and labels still read normally.
+
 ## Known limitations
 
 All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:
@@ -118,7 +122,8 @@ All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:
 - Some models have no separate reversing lamp.
 - The cars stop a few per cent short of the database's top speed: Strada's limiter starts closing the throttle at 95 % of the limit.
 - A car tuned with a long launch to match the database's 0-60 mph time is slow to pull away from rest. Once moving, it responds on the throttle as quickly as a Verona car with the same induction (`docs/CAR_SYSTEM_NOTES.md` item 32).
-- All the added cars past the first three use the Falco R cockpit and engine-sound tracts; the M600 is right-hand drive in reality, but the cockpit is left-hand drive.
+- All the added cars past the first three use the Falco R engine-sound tracts. Each uses one of Strada's three cockpits, chosen in your car list (`docs/CAR_SYSTEM_NOTES.md` item 36), not its own interior.
+- In a right-hand-drive cockpit (the M600), the centre-console switches and the Strale 82's gear gate are mirrored, and a knocked wing mirror folds on the other side.
 - Distant-car copies and crash debris use the slot's Verona shapes.
 - Where the steered front tyre needs it, a body can be a few centimetres wider than the real car.
 - Map sections are deferred (`docs/MAP_SECTIONS_PLAN.md`).

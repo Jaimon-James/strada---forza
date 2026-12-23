@@ -39,6 +39,8 @@ export class PhotoLens{
       const point=axis.copy(cockpit.pivot)
       if(orbit.focus===2)point.z-=.352
       if(orbit.focus===3)point.copy(cockpit.selector)
+      // A right-hand-drive cabin is drawn mirrored (src/cockpit.js).
+      point.x*=cockpit.root.scale.x
       point.applyQuaternion(cockpit.root.quaternion).add(cockpit.root.position)
       this.focus=orbit.focus===1?52:Math.max(.236,point.sub(cam.position).dot(toward)*-1)
       this.radius=clamp(focal/(2*stops[orbit.aperture]),.0015,.013)

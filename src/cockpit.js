@@ -11,6 +11,11 @@ import {createGlassState,weatherVertex,weatherPane} from './cockpit-weather.js'
 
 const vert=common+weatherVertex+/*glsl*/`
   attribute vec3 finish;
+  // A right-hand cabin (cabinMirror) is the left-hand one drawn mirrored.
+  // mirrorU is umin + umax + 1 of the readable piece a vertex belongs to,
+  // 0 elsewhere (mirrorIslands).
+  attribute float mirrorU;
+  uniform float cabinMirror;
   uniform vec4 palms[2],sleeves[2],gripShade;
   uniform vec2 gripCurve;
   uniform vec3 wrists[2];
@@ -156,8 +161,16 @@ const vert=common+weatherVertex+/*glsl*/`
         if(modelID>1.5)axis+=vec3(x/2400.,-.012,0.);
         else if(role==4||role==5)axis.x+=role==4?-.125:.125;
         vec2 cs=vec2(cos(a),sin(a));
-        displaced=axis+rollPointer(position-axis,cs);
-        posedNormal=rollPointer(normal,cs);
+        vec3 d=rollPointer(position-axis,cs),dn=rollPointer(normal,cs);
+        if(cabinMirror>.5){
+          // The dials read the right way round in a mirrored cabin, so each
+          // needle moves to its dial across the driver's line (x = -0.345)
+          // and swings the other way, which the mirror turns back.
+          axis.x=-.69-axis.x;
+          d.x=-d.x;dn.x=-dn.x;
+        }
+        displaced=axis+d;
+        posedNormal=dn;
       }
     }else{
       int id=int(finish.x+.5);
@@ -194,7 +207,8 @@ const vert=common+weatherVertex+/*glsl*/`
     #ifdef CABIN_PANE
     dashReturn=surface==26&&cabinStep>0.?dashboardReflection():vec4(0.);
     #endif
-    st=uv;
+    // What is read, mirrored back across its own piece.
+    st=cabinMirror>.5&&mirrorU>.5?vec2(mirrorU-1.-uv.x,uv.y):uv;
     #endif
     gl_Position=projectionMatrix*p;
   }
@@ -221,9 +235,15 @@ const cabin=/*glsl*/`
   uniform sampler2D instruments, navigation, engraving, rearView, hideMap;
   uniform float chronoTime, driveLoad, lateralG, rainRate;
   uniform float revs;
+  uniform float cabinMirror;
   vec3 rear(bool wing,vec3 V,vec3 N){
     vec2 p=st-.5;
-    bool left=localPos.x<0.;
+    // In a mirrored cabin each glass shows the view the right way round,
+    // and a wing mirror the side of the car it is on. Its hinge is the
+    // head's own (own).
+    bool flip=cabinMirror>.5;
+    if(flip)p.x=-p.x;
+    bool own=localPos.x<0.,left=own!=flip;
     vec2 center=wing?vec2(left?.707:.293,.486):vec2(.5,.501);
     vec2 scale=wing?vec2(.44,.77):vec2(.853,.795);
     vec2 uv=center+vec2(-p.x,p.y)*scale*(1.+dot(p,p)*(wing?.128:.055));
@@ -232,7 +252,7 @@ const cabin=/*glsl*/`
       // The image swings through twice the hinge angle. Reproject within
       // the shared 33-degree rear view and blend into the environment when
       // a bent casing points beyond the edges of the camera's frustum.
-      vec2 hinge=wingRig[left?0:1].xy;
+      vec2 hinge=wingRig[own?0:1].xy;
       if(abs(hinge.y)>.0001){
         float c=hinge.x*hinge.x-hinge.y*hinge.y,s=2.*hinge.x*hinge.y;
         float x=(.5-uv.x)*2.07349;
@@ -967,6 +987,30 @@ export function cabinDepthGeometry(geometry){
   z.setIndex(new T.BufferAttribute(opaque.subarray(0,count),1))
   return z
 }
+// A right-hand-drive cabin is the left-hand one drawn mirrored (root.scale.x
+// -1), so everything the shaders work out in cabin coordinates still holds.
+// What is read must not be mirrored: each piece of dial, screen or legend
+// (READABLE, by its triangles' material) samples its texture mirrored back
+// across its own u range. mirrorU holds umin + umax + 1 on those vertices.
+export const READABLE=new Set([20,21,22,23,53,54,55])
+export function mirrorIslands(geometry){
+  if(geometry.attributes.mirrorU)return geometry
+  const finish=geometry.attributes.finish.array,uv=geometry.attributes.uv.array,index=geometry.index.array
+  const n=uv.length/2,parent=new Int32Array(n).map((_,i)=>i),read=new Uint8Array(n)
+  const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i}
+  // A triangle's material is its last vertex's, as the flat varying takes it.
+  for(let i=0;i<index.length;i+=3){
+    if(!READABLE.has(finish[3*index[i+2]]))continue
+    const a=find(index[i])
+    for(let j=0;j<3;j++){read[index[i+j]]=1;parent[find(index[i+j])]=a}
+  }
+  const lo=new Float32Array(n).fill(Infinity),hi=new Float32Array(n).fill(-Infinity)
+  for(let v=0;v<n;v++)if(read[v]){const r=find(v);lo[r]=Math.min(lo[r],uv[2*v]);hi[r]=Math.max(hi[r],uv[2*v])}
+  const mirrorU=new Float32Array(n)
+  for(let v=0;v<n;v++)if(read[v]){const r=find(v);mirrorU[v]=lo[r]+hi[r]+1}
+  geometry.setAttribute('mirrorU',new T.BufferAttribute(mirrorU,1))
+  return geometry
+}
 export async function loadCockpit(u){
   const map=typeof Image==='undefined'?null:new Image()
   if(map){map.decoding='async';map.src=asset('./surface/relief.webp')}
@@ -993,7 +1037,7 @@ export async function loadCockpit(u){
     ...u,...weather.uniforms,...grip.uniforms,carInverse:{value:new T.Matrix3()},modelID:{value:0},
     cabinEye:{value:new T.Vector3()},brakeIndicators:{value:new T.Vector3()},
     paintRGB:{value:new T.Color()},revs:{value:0},rearView:{value:rearMap.texture},
-    chronoTime:{value:0},driveLoad:{value:0},lateralG:{value:0},hideMap:{value:null},
+    chronoTime:{value:0},driveLoad:{value:0},lateralG:{value:0},hideMap:{value:null},cabinMirror:{value:0},
     dialAngle:{value:new T.Vector4()},shiftPull:{value:new T.Vector2()},
     controls:{value:new T.Vector4()},clutch:{value:0},
     cabinStep:{value:0},cabinShadow:{value:null},cabinVP:{value:new T.Matrix4()},
@@ -1038,8 +1082,8 @@ export async function loadCockpit(u){
   })
   windows.renderOrder=12
   const look=new T.Euler(0,0,0,'YXZ')
-  const spin=new T.Quaternion(),m=new T.Matrix4(),eye=new T.Vector3(),backward=new T.Euler(-.066,Math.PI,0,'YXZ')
-  let active=-1,rearAt=-Infinity,rearD=-Infinity
+  const spin=new T.Quaternion(),m=new T.Matrix4(),eye=new T.Vector3(),seat=new T.Vector3(),backward=new T.Euler(-.066,Math.PI,0,'YXZ')
+  let active=-1,mirrored=false,rearAt=-Infinity,rearD=-Infinity
   function update(s,cam,car,photo=null,glance=0){
     // The interior the car borrows (motor.js vehicleData).
     const index=car.data.cockpit??car.data.id
@@ -1057,13 +1101,27 @@ export async function loadCockpit(u){
       units.modelID.value=index
       rearAt=-Infinity
     }
+    // A right-hand-drive car (driverSide 'right') sits in the mirrored cabin.
+    const mirror=!!car.data.rightHand
+    if(mirror&&!models[index].cabin.attributes.mirrorU){
+      for(const part of ['cabin','wheel','gloves'])if(models[index][part])mirrorIslands(models[index][part])
+    }
+    if(mirrored!==mirror){
+      root.scale.x=mirror?-1:1
+      units.cabinMirror.value=mirror?1:0
+      mirrored=mirror
+    }
+    const hand=mirror?-1:1
     units.hideMap.value??=makeHide()
     units.chronoTime.value=(s.timing??s.time??0)%3600
     units.driveLoad.value=clamp(s.driveLoad??s.throttle??0,0,1)
     units.brakeIndicators.value.set(s.abs||0,s.tcs||0,s.brakeLight??s.brake??0)
     units.lateralG.value=clamp((s.ay||0)/9.81,-2,2)
     mechanicalReadings(s,!!api.imperial,units.dialAngle.value)
+    // The right paddle changes up on either side of the car: in a mirrored
+    // cabin the left one's geometry is on the right.
     paddleTravel(s,units.shiftPull.value)
+    if(mirror)units.shiftPull.value.set(units.shiftPull.value.y,units.shiftPull.value.x)
     const lever=consoleTravel(s,index,units.controls.value)
     const knob=index===2?.599:.558
     const travel=Math.min(1,(knob-.347)*4)
@@ -1078,16 +1136,18 @@ export async function loadCockpit(u){
     root.position.y-=car.data.local?.cockpitDrop??0
     root.position.applyQuaternion(car.quaternion).add(car.position)
     root.quaternion.copy(car.quaternion).multiply(car.shell.quaternion)
-    wheel.rotation.z=clamp(-(s.steer||0)*[9.52,7.37,10.8][index],-4.43,4.43)
+    wheel.rotation.z=hand*clamp(-(s.steer||0)*[9.52,7.37,10.8][index],-4.43,4.43)
     for(const z of depth)z.visible=!!(api.depthEnabled&&!photo)
     hands.visible=!!(!photo&&api.hands&&models[index].gloves)
     if(hands.visible)grip.pose(index,wheel.rotation.z)
     else grip.release()
     units.carInverse.value.setFromMatrix4(m.makeRotationFromQuaternion(root.quaternion)).transpose()
+    // World to cabin coordinates passes through the mirror too.
+    if(mirror){const e=units.carInverse.value.elements;e[0]=-e[0];e[3]=-e[3];e[6]=-e[6]}
 
     if(photo){
       units.cabinEye.value.set(photo.x,photo.y,photo.z)
-      seatCamera(cam,root,photo)
+      seatCamera(cam,root,mirror?{...photo,x:-photo.x,azimuth:-photo.azimuth}:photo)
       u.eyePos.value.copy(cam.position)
       return
     }
@@ -1098,9 +1158,11 @@ export async function loadCockpit(u){
     const acceleration=clamp(s.ax||0,-14,14)
     const pitch=s.pitch||0,roll=s.roll||0
     const shake=clamp(s.shake||0,-.045,.045)
-    eye.set(-.345-lateral*.00054,1.105-(s.heave||0)*.24+shake*.45,.18+acceleration*.00094)
+    // The head sways the same way on either side of the car.
+    eye.set(-.345-hand*lateral*.00054,1.105-(s.heave||0)*.24+shake*.45,.18+acceleration*.00094)
     units.cabinEye.value.copy(eye)
-    cam.position.copy(eye).applyQuaternion(root.quaternion).add(root.position)
+    seat.copy(eye).x*=hand
+    cam.position.copy(seat).applyQuaternion(root.quaternion).add(root.position)
     // A side glance turns the head within the cabin. The rear-view
     // action retains its unobstructed view along the lane behind.
     look.set(-.065-pitch*.59-.04*Math.abs(glance),-turn*.33-clamp(.19*bend,-.046,.046)-glance*.789,-.58*roll,'YXZ')
