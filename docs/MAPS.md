@@ -23,6 +23,7 @@ An unknown id prints a warning and drives the main route.
 - `src/renderer.js` loads none of the main route's landmarks on a map: villages, bridges, tunnels, the lake, the cable car, Punta Stella, the fort, the birds, the harbour, the waterfall, the observatory, the timing gantries and the shore survey. Each is an empty stand-in.
 - The far terrain (`src/crinale.js`) is surveyed from the map's terrain when it loads. `tools/crinale.mjs` bakes only the main route.
 - The minimap draws no shore when a map has no lake.
+- The in-car navigation screen draws the map's road over a plain ground; its relief image is the main route's.
 - Modules that know the main route's own places switch them off on a map (`mainRoute` false):
   - the harbour, observatory, pass and finish clearings in the scatter, banks, beds and undergrowth;
   - the creek and the waterfall clearing;

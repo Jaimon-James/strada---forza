@@ -3,7 +3,7 @@ import {asset,binary} from './asset.js'
 import {CabinLight,cabinSun} from './cabin-light.js'
 import {seatCamera} from './photo-views.js'
 import {common} from './light.js'
-import {clamp,heading} from './route.js'
+import {clamp,heading,mainRoute} from './route.js'
 import {makeInstruments,mechanicalReadings,paddleTravel,auxiliarySweep,consoleTravel,clutchTravel} from './cockpit-dials.js'
 import {makeGrip} from './cockpit-hands.js'
 import {makeHide} from './cockpit-grain.js'
@@ -1012,7 +1012,9 @@ export function mirrorIslands(geometry){
   return geometry
 }
 export async function loadCockpit(u){
-  const map=typeof Image==='undefined'?null:new Image()
+  // The navigation screen's relief plate is surveyed from the main route.
+  // On a map the screen draws the road line over a plain ground instead.
+  const map=!mainRoute||typeof Image==='undefined'?null:new Image()
   if(map){map.decoding='async';map.src=asset('./surface/relief.webp')}
   const response=await binary('./models/cockpit.bin')
   if(!response.ok)throw Error('Driver compartment data unavailable')
