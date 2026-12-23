@@ -5,7 +5,14 @@ import {streamFrag,ripple} from './creek-shaders.js'
 import {common} from './light.js'
 import {soilGLSL} from './soil-view.js'
 import {forestGLSL} from './bosco.js'
-import {STAGE,LENGTH} from './route.js'
+import {STAGE,LENGTH,carriageway,customRoad,WIDEN} from './route.js'
+import {laneGLSL,glslFloat} from './cross-section.js'
+
+// A map with its own cross-section (src/cross-section.js) gets its own
+// lane lines, and its edge details move out with the edge. The main
+// route's shader text is unchanged.
+const custom=(main,own)=>customRoad?own:main
+const out=x=>glslFloat(x+WIDEN)
 
 const worldVertex=ripple+/*glsl*/`
 invariant gl_Position;
@@ -75,7 +82,7 @@ vec3 localLight(vec3 w,vec3 p,vec3 axis,float brake,float lamps,float grain,vec4
 const roadFrag=/*glsl*/`
 uniform sampler2D chip,weather,mirrorMap;
 uniform mat4 mirrorVP;
-uniform float damp,rain;
+uniform float damp,rain;${custom('',laneGLSL(carriageway))}
 // Expanding capillary waves in the standing water, measured in metres.
 // Cells carry independent phases and move the epicentre on every stroke.
 vec2 rings(vec2 p,float t){
@@ -105,7 +112,7 @@ void main(){
     vec4 chipTex=texture2D(chip,uv*.213);
     vec4 rainTex=texture2D(weather,uv*vec2(.087,.071));
     vec3 pavement=vec3(.305,.3,.296)+(chipTex.b-.5)*.212;
-    float mark=step(abs(lane-3.937),.057)+step(lane,.057)*step(abs(mod(d+5.,9.)-4.5),1.71);
+    ${custom(`float mark=step(abs(lane-3.937),.057)+step(lane,.057)*step(abs(mod(d+5.,9.)-4.5),1.71);`,`float mark=paintMark(lane,d);`)}
     pavement+=vec3(.349,.332,.312)*mark;
     pavement*=1.-rainTex.g*.378*damp;
     pavement*=bounce*.974+keyLight*.379*surfaceLight(P,norm);
@@ -123,10 +130,14 @@ void main(){
   float fine=(rock.b-.5)*.8+(grit.b-.5)*.58;
   float large=(top.r-.5)*.55+(shape.z-.5)*.45;
   float grain=large+fine;
-  float shoulder=smoothstep(3.63,4.52,lane+.19*grain);
+  ${custom(`float shoulder=smoothstep(3.63,4.52,lane+.19*grain);
   float sideGutter=smoothstep(3.85,4.334,lane+grain*.07);
   float laneWear=.5+.5*sin(lane*3.59+.3+shape.x*.49);
-  float wear=smoothstep(.03,1.,laneWear)*smoothstep(.19,.62,lane)*(1.-shoulder);
+  float wear=smoothstep(.03,1.,laneWear)*smoothstep(.19,.62,lane)*(1.-shoulder);`,`float shoulder=smoothstep(${out(3.63)},${out(4.52)},lane+.19*grain);
+  float sideGutter=smoothstep(${out(3.85)},${out(4.334)},lane+grain*.07);
+  float track=laneTrack(lane);
+  float laneWear=.5+.5*sin(track*3.59+.3+shape.x*.49);
+  float wear=smoothstep(.03,1.,laneWear)*smoothstep(.19,.62,track)*(1.-shoulder);`)}
   float inside=max(paint.r,max(paint.g,paint.b));
   float wet=damp*(1.-inside*.442);
   float water=top.g*.95+shape.y*.39+.074*fine+.083*shoulder-wear*.053;
@@ -137,7 +148,7 @@ void main(){
   float shadow=shading*shading;
   vec3 amb=bounce*(.847+.306*norm.y+.055*norm.x)*mix(1.,.377,inside);
   float lampPhase=.5-.5*cos(d*.7853981634);
-  float pool=exp(-.094*sq(lane-2.42));
+  float pool=exp(-.094*sq(${custom(`lane`,`track`)}-2.42));
   amb+=max(paint,vec3(0.))*(.264+.511*lampPhase)*(.39+.61*pool);
   vec3 sunColor=keyLight*(.32+.41*max(0.,dot(norm,sun)));
   vec3 base=mix(vec3(.321,.317,.318),vec3(.373,.347,.309),sideGutter);
@@ -146,11 +157,12 @@ void main(){
   base-=top.a*.131;
   // Worn thermoplastic paint with antialiased edges and intermittent centre line.
   float fw=max(.002,fwidth(coord.x));
-  float broken=1.-smoothstep(1.692,1.72+fwidth(d),abs(mod(d+5.,9.)-4.5));
+  ${custom(`float broken=1.-smoothstep(1.692,1.72+fwidth(d),abs(mod(d+5.,9.)-4.5));
   float x=lane+grain*.008;
   float edge=1.-smoothstep(.049-fw*.52,.06+fw*.54,abs(x-3.937));
   float stripe=1.-smoothstep(.05-fw*.45,.062+fw*.57,x);
-  float lines=max(edge,stripe*broken);
+  float lines=max(edge,stripe*broken);`,`float x=lane+grain*.008;
+  float lines=paintLines(x,d,fw,fwidth(d));`)}
   lines*=smoothstep(-.44,-.16,fine+.41*large-top.a*.57);
   base=mix(base,vec3(.812,.79,.719)+grain*.29,lines*.83);
   // Depth and footprint of the deck combs are tied to the same bay
@@ -160,7 +172,7 @@ void main(){
     // Timing transponders read the centre of each stripe. Scrub away a
     // little of the temporary chalk on the same wheel tracks as the road.
     float split=abs(d-round(d/${STAGE}.)*${STAGE}.);
-    float border=1.-smoothstep(3.783-fw,3.8+fw,x);
+    float border=1.-smoothstep(${custom(`3.783`,glslFloat(carriageway.edgeLine-.154))}-fw,${custom(`3.8`,glslFloat(carriageway.edgeLine-.137))}+fw,x);
     float cover=border*smoothstep(-.493,-.172,fine+.41*large-top.a*.57)*(1.-wear*.235);
     if(d>${LENGTH-5}.&&d<${LENGTH+5}.){
       // A three-rank chequer, filtered analytically down to the horizon.
@@ -194,9 +206,9 @@ void main(){
     puddle*=1.-bed;
     moisture=mix(moisture,.21,bed);
   }
-  float seal=1.-smoothstep(.006,.015,abs(x-4.106));
+  float seal=1.-smoothstep(.006,.015,abs(x-${custom(`4.106`,out(4.106))}));
   base*=1.-.15*seal;
-  float occlusion=1.-.44*smoothstep(3.96,4.588,lane)-.109*shoulder;
+  float occlusion=1.-.44*smoothstep(${custom(`3.96,4.588`,`${out(3.96)},${out(4.588)}`)},lane)-.109*shoulder;
   float ao;
   vec3 artificial=localLight(P,playerPos,playerDir,brakePower,max(inside,lampsOn),grain,lampOutput[0],ao);
   if(crashLight.w>0.){
@@ -252,7 +264,7 @@ void main(){
     vec3 ray=R*(6.28/h);
     float rx=coord.x+dot(ray.xz,vec2(-playerDir.z,playerDir.x));
     float rs=d+dot(ray,playerDir);
-    float width=abs(abs(rx)-2.42);
+    float width=abs(${custom(`abs(rx)`,`laneTrack(abs(rx))`)}-2.42);
     float dl=abs(mod(rs,8.)-4.);
     float bar=exp(-width*.94-max(0.,dl-1.12)*.81);
     c+=paint*(.07*pool*lampPhase+bar*(.048+.205*puddle))*smoothstep(.06,.434,h);
@@ -311,7 +323,7 @@ void main(){
   float wall=1.-smoothstep(.42,.82,n.y);
   float detail=stone.b*.6+rock.b*.35+large.y*.21-.56;
   float fine=(flint.b-.475)*nearRock;
-  float edge=smoothstep(.22,1.,abs(coord.x)-4.21);
+  float edge=smoothstep(.22,1.,abs(coord.x)-${custom(`4.21`,out(4.21))});
   float exposed=stone.a*.53+rock.b*.25+large.b*.22;
   float ravine=smoothstep(.54,.77,seam.r*.63+seam.a*.24+rock.a*.13);
   float channel=ravine*wall;
@@ -344,7 +356,7 @@ void main(){
   granite=mix(granite,grass,moss*(.204+.401*forest+.158*ravine));
   grass=mix(grass,grass*vec3(1.12,.94,.82),alpine);
   float talus=smoothstep(.528,.79,large.g*.39+flint.a*.253+rock.a*.357+.197*(1.-edge));
-  float lip=(1.-smoothstep(5.2,8.4,abs(coord.x)))*(1.-wall);
+  float lip=(1.-smoothstep(${custom(`5.2,8.4`,`${out(5.2)},${out(8.4)}`)},abs(coord.x)))*(1.-wall);
   vec3 col=mix(sand,mix(granite,grass,m),edge);
   col=mix(col,sand*vec3(.964,1.,1.054),talus*lip);
   // Soil darkens under the surveyed footprint, transitioning to

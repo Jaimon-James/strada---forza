@@ -4,7 +4,7 @@
 // The vertex data stays on the GPU for the entire drive.
 import * as T from 'three'
 import {binary} from './asset.js'
-import {blend,forests,heading,roadPoint,smooth,terrainHeight,mainRoute} from './route.js'
+import {blend,forests,heading,roadPoint,smooth,terrainHeight,mainRoute,WIDEN} from './route.js'
 import {common} from './light.js'
 import {cuts} from './scatter.js'
 
@@ -327,7 +327,7 @@ function clearEdge(part,m,i,frame,side){
     const axis=side*(dx*frame.ax+dz*frame.az)
     l+=axis*(axis>=0?b[j]:b[j+3])
   }
-  return l>4.862
+  return l>4.862+WIDEN
 }
 
 function pocketHeight(d,l){

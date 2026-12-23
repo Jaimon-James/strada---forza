@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {blend,forests,towns,tunnels,bridges,ranges,roadPoint,TAU,smooth,clamp,mainRoute,STAGE} from './route.js'
+import {blend,forests,towns,tunnels,bridges,ranges,roadPoint,TAU,smooth,clamp,mainRoute,STAGE,across,carriageway,WIDEN} from './route.js'
 import {bladeWidths} from './leaf-blade.js'
 import {drainAt,studAt} from './road-detail.js'
 
@@ -44,7 +44,7 @@ export function fillAir(cell,i,rng){
     if(rng.next()>=density(d)*.838)continue
     const q=cell.items[cell.count++]
     q.d=d
-    q.l=(rng.next()-.5)*8.6
+    q.l=(rng.next()-.5)*(8.6+2*WIDEN)
     q.h=7.06+rng.next()*5.13
     q.rate=(.751+rng.next()*.676)/q.h
     q.start=rng.next()
@@ -57,7 +57,7 @@ export function fillAir(cell,i,rng){
   }
 }
 
-const lanes=[-4.585,-3.96,-2.36,0,2.36,3.96,4.585]
+const lanes=across
 const sizeBySpecies=[1.14,1.086,.976,1.14]
 const origin=new T.Vector3(),lateral=new T.Vector3(),forward=new T.Vector3(),up=new T.Vector3()
 function vertex(result,d,l){return roadPoint(d,l,-.00117*l*l,result)}
@@ -95,12 +95,13 @@ export function restPose(q){
 }
 function clearPaint(l){
   const x=abs(l)
+  if(!mainRoute)return x<=4.409+WIDEN&&carriageway.lines.every(line=>abs(x-line.at)>=.172)
   return x>=.28&&x<3.765||x>=4.105&&x<=4.409
 }
 function hardware(d,l){
-  if(abs(l)<4)return false
+  if(abs(l)<4+WIDEN)return false
   const mark=Math.round(d),gap=abs(d-mark)
-  return l>4&&gap<.432&&drainAt(mark)||abs(l)<4.248&&gap<.193&&studAt(mark)
+  return l>4+WIDEN&&gap<.432&&drainAt(mark)||abs(l)<4.248+WIDEN&&gap<.193&&studAt(mark)
 }
 function timedStripe(d){
   return abs(d-Math.round(d/STAGE)*STAGE)<.685
@@ -117,7 +118,7 @@ export function fillLitter(cell,i,rng){
     if(!woods||rng.next()>=woods**.69)continue
     const species=floor(rng.next()*4)
     const outer=rng.next()<.39
-    const x0=outer?4.183+rng.next()*.135:3.156+rng.next()*.49
+    const x0=(outer?4.183+rng.next()*.135:3.156+rng.next()*.49)+WIDEN
     const radius=.49+1.53*rng.next()
     const reach=.65+2.32*rng.next()
     const direction=rng.next()<.5?-1:1

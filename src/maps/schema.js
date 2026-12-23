@@ -16,9 +16,12 @@
 //             to the spline height y.
 //   terrain(d, l, road): ground height at (d, l). road holds route.js's
 //             altitude, bank, heading, smooth, noise, clamp, mix, PAVE, RAIL.
+//   road:     optional cross-section {lanes, lane, median, shoulder, dash}
+//             (src/cross-section.js); without it, the main route's
 //   flags:    optional {traffic, rival}, the systems this map turns on
 // }
 import {glyphs} from '../sign-type.js'
+import {crossSection} from '../cross-section.js'
 
 export const ROUTE_PAD=1600
 
@@ -59,6 +62,9 @@ export function checkMap(map){
   }
   if(typeof map.profile!=='function')fail(map,'profile() is missing')
   if(typeof map.terrain!=='function')fail(map,'terrain(d, l, road) is missing')
+  if(map.road!=null){
+    try{crossSection(map.road)}catch(e){fail(map,e.message)}
+  }
   for(const flag of Object.keys(map.flags??{}))if(!['traffic','rival'].includes(flag))fail(map,`unknown flag ${flag}`)
   return map
 }

@@ -1,8 +1,10 @@
 // Distances (m) from the centreline at which the shoulder is triangulated.
 // Terrain, placement and the route map use these same survey stations.
-import {altitude,bank,bridges,groundPoint,heading,ranges,roadPoint,smooth} from './route.js'
+import {altitude,bank,bridges,groundPoint,heading,ranges,roadPoint,smooth,WIDEN} from './route.js'
 
-export const cuts=[4.235,4.54,4.97,5.57,6.24,7.19,8.35,9.43,11.02,13.43,16.58,20.64,25.9,32,36.4,41,46.6,53,59.7,66,71,79.7,88,97,108.5,121,135,150.5,167,182,202,331,468]
+// On a wider road (src/cross-section.js) the whole verge moves out with
+// the edge; on the main route WIDEN is 0.
+export const cuts=[4.235,4.54,4.97,5.57,6.24,7.19,8.35,9.43,11.02,13.43,16.58,20.64,25.9,32,36.4,41,46.6,53,59.7,66,71,79.7,88,97,108.5,121,135,150.5,167,182,202,331,468].map(l=>l+WIDEN)
 const {sin,cos,abs,min,max}=Math
 function inTriangle(x,z,a,b,c){
   const u=b.x-a.x,v=b.z-a.z,w=c.x-a.x,t=c.z-a.z

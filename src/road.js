@@ -9,7 +9,7 @@ import {signAt} from './sign-sites.js'
 import {erect,finishKit} from './placards.js'
 import {cuts} from './scatter.js'
 import {tunnelLampColors} from './tunnels-light.js'
-import {CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp} from './route.js'
+import {CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp,across,WIDEN} from './route.js'
 
 const V=T.Vector3
 const zinc=[.302,.314,.322], black=[.071,.068,.064], concrete=[.507,.478,.421], dark=[.137,.148,.157]
@@ -111,7 +111,7 @@ function guardrail(b,d,s){
 }
 function handrail(b,d){
   const start=b.pos.length/3
-  const wood=[.337,.243,.164],x=4.675
+  const wood=[.337,.243,.164],x=4.675+WIDEN
   // A low larch parapet, with split planks and overlapping iron shoes.
   ribbon(b,d,x-.07,.384,x-.07,.519,wood,-1)
   ribbon(b,d,x-.07,.519,x-.057,.533,wood,-1)
@@ -157,10 +157,12 @@ function fixtures(b,g,d){
     }
     if(!bridge){
       const edge=b.pos.length/3
-      ribbon(b,d,4.35,-.061,4.35,.086,concrete)
-      ribbon(b,d,4.35,.086,4.368,.107,concrete)
-      ribbon(b,d,4.368,.107,4.616,.124,concrete)
-      ribbon(b,d,4.616,.124,4.625,-.05,shoulder)
+      // The kerb stands just past the pavement edge.
+      const k=WIDEN
+      ribbon(b,d,4.35+k,-.061,4.35+k,.086,concrete)
+      ribbon(b,d,4.35+k,.086,4.368+k,.107,concrete)
+      ribbon(b,d,4.368+k,.107,4.616+k,.124,concrete)
+      ribbon(b,d,4.616+k,.124,4.625+k,-.05,shoulder)
       span(b,edge,0,0)
       span(b,edge,1,2)
     }
@@ -214,7 +216,7 @@ export function roadData(start){
   const data=[]
   const b=new Batch(),hill=new Batch(),road=new Batch(),sig=new Batch()
   b.contour=[]
-  strip(road,[-4.585,-3.96,-2.36,0,2.36,3.96,4.585],start,end,2,(d,l)=>roadPoint(d,l,-.00117*l*l))
+  strip(road,across,start,end,2,(d,l)=>roadPoint(d,l,-.00117*l*l))
   // Paint lamp tint into the vertices across each tunnel threshold. The
   // road ahead already has its own exposure when viewed through a portal.
   for(let d=start;d<=end;d+=2){
@@ -223,7 +225,7 @@ export function roadData(start){
     const seam=span&&nearestJoint(span,d)===d
     const rgb=t?tunnelLampColors[tunnels.indexOf(t)]:black
     const weight=t?smooth(-3,4,Math.min(d-t[0],t[1]-d)):0
-    for(let i=0;i<7;i++)road.tone.push(seam?-1:rgb[0]*weight,rgb[1]*weight,rgb[2]*weight)
+    for(let i=0;i<across.length;i++)road.tone.push(seam?-1:rgb[0]*weight,rgb[1]*weight,rgb[2]*weight)
   }
   for(const s of [-1,1]){
     const offsets=cuts.slice()

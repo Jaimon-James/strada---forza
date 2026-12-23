@@ -12,8 +12,9 @@
 // With no choice, or an unknown id, route.js builds the main route as before.
 import {checkMap} from './schema.js'
 import prova from './prova.js'
+import larga from './larga.js'
 
-export const maps={[prova.id]:prova}
+export const maps=Object.fromEntries([prova,larga].map(map=>[map.id,map]))
 export const WORKER_PREFIX='strada-map:'
 
 // Vite writes DEV and MODE into a build as constants. Node has no

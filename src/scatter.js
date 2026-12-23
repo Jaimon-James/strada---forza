@@ -2,7 +2,7 @@ import {Matrix4,Quaternion,Euler,Vector3 as V} from 'three'
 import {signPocket} from './sign-sites.js'
 import {cascadeClearing} from './falls-site.js'
 import {streamStone} from './creek.js'
-import {drift,creekExtent,creekHead,creekWidth,CHUNK,TAU,blend,bridges,towns,tunnels,forests,ranges,stageAt,random,noise,groundPoint,roadPoint,mix,smooth,heading,grade,bank,clamp,mainRoute} from './route.js'
+import {drift,creekExtent,creekHead,creekWidth,CHUNK,TAU,blend,bridges,towns,tunnels,forests,ranges,stageAt,random,noise,groundPoint,roadPoint,mix,smooth,heading,grade,bank,clamp,mainRoute,WIDEN,outward} from './route.js'
 
 import {cuts} from './verge-ground.js'
 import {underplant} from './underplant.js'
@@ -32,8 +32,10 @@ function sampler(){
     }
     return p
   }
+  // Placements are planned in the main route's frame; on a wider road
+  // (src/cross-section.js) they land the same distance past the new edge.
   return function plant(d,l,h=0){
-    const s=l>0?1:-1,a=Math.abs(l),d0=Math.floor(d*.5)*2
+    const s=l>0?1:-1,a=Math.abs(l)+WIDEN,d0=Math.floor(d*.5)*2
     let i=0
     while(cuts[i+1]<a&&i<cuts.length-2)i++
     const f=s===1?i:i+1,k=f+s,v=(a-cuts[f])/(cuts[k]-cuts[f]),w=(d-d0)*.5
@@ -202,7 +204,7 @@ export function scatter(index){
         // Keep low flowers in the verge wherever the flower heads stay
         // below the sign face. Shrink taller plants instead of clearing a
         // wide bare triangle all the way down to the asphalt.
-        const level=p.y-roadPoint(d,l).y
+        const level=p.y-roadPoint(d,outward(l)).y
         const safe=Math.min(.751,1.016-level)
         if(safe<.267||id===14&&safe<.52)n=before
         else if(safe<h){
@@ -216,7 +218,7 @@ export function scatter(index){
     for(let j=0;j<49;j++){
       const d=u(start,end)
       if(ranges(d,tunnels,2)||ranges(d,bridges,7))continue
-      const l=s*u(3.859,4.265),p=roadPoint(d,l,-.00117*l*l+.009)
+      const l=s*(u(3.859,4.265)+WIDEN),p=roadPoint(d,l,-.00117*l*l+.009)
       if(plaza(d,l))continue
       put(16,p,u(.49,1.01),1,u(.739,1.83),-heading(d),u(.76,1.136),1,grade(d),bank(d)-.00234*l)
     }

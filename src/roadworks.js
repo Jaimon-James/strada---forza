@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {bank,bridges,heading,RAIL,ranges,roadPoint,terrainHeight,mainRoute} from './route.js'
+import {bank,bridges,heading,RAIL,ranges,roadPoint,terrainHeight,mainRoute,carriageway,WIDEN} from './route.js'
 import {signAt} from './sign-sites.js'
 import {roadHardware,metalTones} from './road-hardware.js'
 import {drainAt,drainLane,studAt,buttonLane} from './road-detail.js'
@@ -8,6 +8,8 @@ import {railKind} from './rails.js'
 const scratch=new Vector3()
 const {cos,sin,abs}=Math
 const tone=metalTones.map(t=>t.slice(0,3))
+// The outer asphalt strip of the road mesh: 3.96-4.585 m on the main route.
+const [stripIn,stripOut]=carriageway.columns.slice(-2)
 
 // Instances are stamped into the existing road and shadow buffers by the
 // terrain worker. No separate objects or extra draw calls. Fine parts come
@@ -22,7 +24,7 @@ function stamp(b,name,d,l,side=1,direction=1,lift=0,flush=false){
   // pavement. Computing dy from the actual mesh avoids floating covers.
   const forward=flush?.5*(roadPoint(d+2,l,lift,scratch).y-origin.y):0
   const back=flush?.5*(origin.y-roadPoint(d-2,l,lift,scratch).y):0
-  const rise=flush?bank(d)-Math.sign(l)*.00117*(3.96+4.585):name==='terminal'?bank(d):0
+  const rise=flush?bank(d)-Math.sign(l)*.00117*(stripIn+stripOut):name==='terminal'?bank(d):0
   for(let n=0;n<v.length;n+=4){
     const x=v[n]*.0001*side,long=v[n+1]*.0001*direction,h=v[n+2]*.0001
     let mat=v[n+3]
@@ -57,7 +59,7 @@ export function railEnds(b,d,s,kind){
     }else{
       // The wooden end board faces the opening and surrounds the last
       // 48 mm of split timber. At a start it replaces the first post.
-      stamp(b,'timber',at,4.675,1,-dir)
+      stamp(b,'timber',at,4.675+WIDEN,1,-dir)
     }
   }
   if(railKind(d-2,s)!==kind)end(d,-1)
@@ -69,7 +71,7 @@ export function railEnds(b,d,s,kind){
 function bevelLevel(l){
   const x=abs(l)
   // Linear interpolation on the actual outer 625 mm asphalt strip.
-  return -.00117*(3.96*3.96+(x-3.96)*(3.96+4.585))
+  return -.00117*(stripIn*stripIn+(x-stripIn)*(stripIn+stripOut))
 }
 export function vergeItems(b,d){
   if(drainAt(d))stamp(b,'drain',d,drainLane,1,1,bevelLevel(drainLane),true)
@@ -79,9 +81,9 @@ export function vergeItems(b,d){
   if(d%44||mainRoute&&d>=23938||railKind(d,1)||railKind(d-2,1)||ranges(d,bridges,26))return
   // Keep the marker clear of the terminal curl and all sign brackets.
   for(const delta of [-2,0,2])if(signAt(d+delta)?.side>0)return
-  const x=4.854
-  const lo=terrainHeight(d,4.54),hi=terrainHeight(d,4.97)
-  const h=lo+(hi-lo)*((x-4.54)/.43)-roadPoint(d,x,0,scratch).y
+  const x=4.854+WIDEN,near=4.54+WIDEN
+  const lo=terrainHeight(d,near),hi=terrainHeight(d,4.97+WIDEN)
+  const h=lo+(hi-lo)*((x-near)/.43)-roadPoint(d,x,0,scratch).y
   stamp(b,'bollard',d,x,1,1,h)
 }
 export function finishWorks(b){

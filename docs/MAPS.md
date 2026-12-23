@@ -34,6 +34,24 @@ An unknown id prints a warning and drives the main route.
 - One direction board stands before the end of each stage, so a map with fewer stages has fewer boards.
 - Each map saves its own times, ghost, split times and road bookmark under `strada-map-<id>-…` keys. Its best time goes there too. The settings (controls, paints) stay shared, and they keep the main route's best time untouched.
 
+## Road width
+
+A map can give its own cross-section, `road: {lanes, lane, median, shoulder, dash}` (`src/cross-section.js`). Without one it keeps the main route's road exactly: one 3.937 m lane each way, a dashed centre line, pavement to 4.25 m and the rail at 4.68 m.
+
+From the cross-section, `route.js` derives:
+- `PAVE`: the pavement's half width, `edgeLine + shoulder`;
+- `RAIL`: `PAVE + 0.43`;
+- `WIDEN = PAVE − 4.25`: exactly 0 on the main route;
+- `across`: the road mesh's columns;
+- `customRoad`: whether the map has its own cross-section.
+
+On a wider road:
+- **Moved out by `WIDEN`.** Everything past the edge: the verge survey (`cuts`) and far terrain, the scatter and its plants, signs and their sight lines, the kerb, drains and studs, roadworks, leaves, ivy, crash ground and debris.
+- **Built from the lanes.** The road mesh columns, the paint in the road shader (`laneGLSL`) and its grip effect in `ride.js` (`paintCover`). Each lane gets its own wheel-track wear and puddle pattern (`laneTrack`), in the shader and in the physics' puddle sampler.
+- **Main-route frame.** Scenery is planned in main-route offsets and moved out when it becomes a world point: the scatter's `plant`, `outward(l)`. Sign sites are stored where they stand, and `signPocket` answers in the scenery's frame.
+
+`src/maps/larga.js` is the test road with three 3.6 m lanes each way, a 1.2 m median and 2.4 m shoulders.
+
 ## A map's shape
 
 See the comment at the top of `src/maps/schema.js`. `checkMap` enforces:
@@ -49,4 +67,5 @@ See the comment at the top of `src/maps/schema.js`. `checkMap` enforces:
 
 - **Bridges, tunnels, towns and creeks on a map.** Their meshes are baked for the main route, so a map's lists stay empty for now. Forests work.
 - **Lighting and sky.** They are still set for the lake valley, and the sky keeps its mountain silhouettes.
-- **Road width.** The road is still 8.5 m with two lanes (step 2).
+- **Median barrier.** Lanes, rails and collisions for a centre barrier (step 2b).
+- **Lanes for cars.** Traffic, the rival and the start position still use the main route's lane (step 2c).

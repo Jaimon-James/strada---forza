@@ -2,7 +2,8 @@ import {binary} from './asset.js'
 import {setup} from './chassis.js'
 import {advanceWiper} from './cockpit-weather.js'
 import {Roadside} from './sonic-sites.js'
-import {altitude,bank,blend,bridges,clamp,forests,mix,noise,smooth,terrainHeight,towns,tunnelShade} from './route.js'
+import {altitude,bank,blend,bridges,clamp,forests,mix,noise,smooth,terrainHeight,towns,tunnelShade,carriageway,WIDEN} from './route.js'
+import {laneTrack} from './cross-section.js'
 import {railKind} from './rails.js'
 import {engineSounds} from './cars/index.js'
 import {firstTraffic} from './fleet.js'
@@ -52,10 +53,12 @@ export async function readSurface(maps){
     if(!sample)return null
     return (l,d)=>{
       const lane=abs(l)
-      const shoulder=smooth(3.63,4.52,lane)
+      const shoulder=smooth(3.63+WIDEN,4.52+WIDEN,lane)
       const shape=sample(l*.044,d*.018,0)
-      const laneWear=.5+.5*Math.sin(lane*3.59+.3+shape*.49)
-      const wear=smooth(.03,1,laneWear)*smooth(.19,.62,lane)*(1-shoulder)
+      // Each lane of a wider road has its own pair of wheel tracks.
+      const track=laneTrack(carriageway,lane)
+      const laneWear=.5+.5*Math.sin(track*3.59+.3+shape*.49)
+      const wear=smooth(.03,1,laneWear)*smooth(.19,.62,track)*(1-shoulder)
       const water=sample(l*.087,d*.071,2)*.95+sample(l*.044,d*.018,1)*.39+.083*shoulder-wear*.053
       return smooth(.643,.783,water)
     }

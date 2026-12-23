@@ -1,6 +1,7 @@
 import {Vector3, MathUtils} from 'three'
 import {chosenMap} from './maps/index.js'
 import {ROUTE_PAD,checkProfile} from './maps/schema.js'
+import {crossSection,MAIN} from './cross-section.js'
 export const {clamp,lerp}=MathUtils
 export const mix=lerp
 export const TAU=Math.PI*2
@@ -11,7 +12,24 @@ const map=chosenMap()
 export const mainRoute=!map, mapId=map?map.id:null
 // Saved times, ghosts and the road bookmark belong to one road.
 export const savePrefix=map?'strada-map-'+map.id:'strada-passo-sera'
-export const LENGTH=map?map.length:24000, STAGE=map?map.stage:4000, CHUNK=80, PAVE=4.25, RAIL=4.68
+// The cross-section (src/cross-section.js). PAVE is the pavement's half
+// width and RAIL the barrier's offset. Everything past the edge moves out
+// by WIDEN, which is exactly 0 on the main route.
+export const carriageway=crossSection(map?.road)
+export const LENGTH=map?map.length:24000, STAGE=map?map.stage:4000, CHUNK=80, PAVE=carriageway.pave, RAIL=carriageway.rail
+export const WIDEN=carriageway.widen
+// A map with its own cross-section paints its own lines. Without one, a
+// map keeps the main route's road exactly.
+export const customRoad=carriageway!==MAIN
+// The road mesh's columns, left to right. On the main route:
+// -4.585, -3.96, -2.36, 0, 2.36, 3.96, 4.585.
+export const across=Object.freeze([...carriageway.columns.slice(1).map(l=>-l).reverse(),...carriageway.columns])
+// An offset in the main route's frame, past its edge, moved out to this
+// road's edge. Unchanged on the main route.
+export const outward=l=>l+Math.sign(l)*WIDEN
+// How far the outer edge line moved: a driver's eye in the outer lane
+// sits this much further out than on the main route (exactly 0 there).
+export const LINE_SHIFT=carriageway.edgeLine-3.937
 const passo={}
 passo.sections=[
   {name:'Lago di Sera',label:'Lakeside',start:0},
@@ -163,7 +181,7 @@ export function direction(d,target=new Vector3()){
   return target.set(Math.sin(a),grade(d),-Math.cos(a)).normalize()
 }
 export function sidePoint(d,l,h=0,target=new Vector3()){
-  const limited=clamp(l,-32,32)
+  const limited=clamp(l,-32-WIDEN,32+WIDEN)
   roadPoint(d,limited,h,target)
   target.x+=l-limited
   return target

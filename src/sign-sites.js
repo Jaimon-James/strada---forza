@@ -1,6 +1,6 @@
 // Passo Sera route survey. Distances are even so each fixture belongs to
 // exactly one road strip, including at a streaming boundary.
-import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp,mainRoute,sections} from './route.js'
+import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp,mainRoute,sections,WIDEN,LINE_SHIFT,outward} from './route.js'
 import {socketHeight} from './verge-ground.js'
 import {shortRun,tunnelCell} from './sign-layout.js'
 
@@ -33,11 +33,12 @@ const reserved=(d,s,pad)=>{
 }
 function place(d,s,kind,cell,lower=null,mirror=false){
   const wide=kind==='direction'
-  const x=s*(wide?6.48:kind==='chevron'?5.057:5.019)
+  // Sites are stored where they stand, past this road's edge.
+  const x=s*((wide?6.48:kind==='chevron'?5.057:5.019)+WIDEN)
   const a=heading(d),p=roadPoint(d,x)
   // Aim the reflective face at the approach lane, particularly important
   // on reverse bends where the road tangent at the sign points away.
-  const approach=roadPoint(d-(kind==='chevron'?22:32),1.53)
+  const approach=roadPoint(d-(kind==='chevron'?22:32),1.53+LINE_SHIFT)
   const rel=atan2(p.x-approach.x,approach.z-p.z)-a
   const delta=atan2(sin(rel),cos(rel))
   const yaw=a+clamp(delta*.84,-.424,.424)
@@ -64,10 +65,10 @@ function townBoard(n){
     for(const s of [-1,1]){
       const x=s*6.48
       const top=roadPoint(d,x).y
-      const z=terrainHeight(d,s*7.92)-top
+      const z=terrainHeight(d,outward(s*7.92))-top
       if(z>1.41)continue
-      const t=terrainHeight(d,s*7.36)-top
-      const b=terrainHeight(d,s*5.6)-top
+      const t=terrainHeight(d,outward(s*7.36))-top
+      const b=terrainHeight(d,outward(s*5.6))-top
       const cost=.25*abs(end-110-d)/80+abs(t-b)*.19+abs(t)*.18+
         Math.max(0,z-.9)*1.7+abs(curve(d-34))*23+(s<0?.117:0)
       if(cost<score){score=cost;best=[d,s]}
@@ -78,14 +79,14 @@ function townBoard(n){
 // Skip advance-warning locations where a driver would have to see
 // through the hillside to read the lower plaque on the approach.
 function blindBend(d){
-  const eye=roadPoint(d-46,1.48,1.154),edge=roadPoint(d,5.32,1.16)
+  const eye=roadPoint(d-46,1.48+LINE_SHIFT,1.154),edge=roadPoint(d,outward(5.32),1.16)
   const dx=edge.x-eye.x,dz=edge.z-eye.z
   for(let i=d-44;i<d;i+=2){
     const c=roadPoint(i),a=heading(i),u=cos(a),v=sin(a)
     const x=eye.x-c.x,z=eye.z-c.z
     const t=clamp((z*u-x*v)/(dx*v-dz*u),0,1)
     const l=(x+t*dx)*u+(z+t*dz)*v
-    if(l>4.6&&terrainHeight(i,l+.12)>eye.y+(edge.y-eye.y)*t-.181)return true
+    if(l>4.6+WIDEN&&terrainHeight(i,l+.12)>eye.y+(edge.y-eye.y)*t-.181)return true
   }
   return false
 }
@@ -110,7 +111,7 @@ function survey(){
     const k=curve(d+54),pass=mainRoute&&d>15770&&d<18680
     if(abs(k)<.00565&&(!pass||d-last<440))continue
     if(blindBend(d))continue
-    const steep=pass||terrainHeight(d,11)-altitude(d)>5.5
+    const steep=pass||terrainHeight(d,outward(11))-altitude(d)>5.5
     // Measure both sweeps of the road. An isolated bend and a reversal
     // have different silhouettes, mirrored to match the first turn.
     const first=heading(d+84)-heading(d+24)
@@ -167,7 +168,7 @@ for(const site of roadSigns){
   p.x+=side*site.half*cos(site.yaw)
   p.z+=side*site.half*sin(site.yaw)
   for(const span of [18,30,46]){
-    const eye=roadPoint(site.d-span,1.48)
+    const eye=roadPoint(site.d-span,1.48+LINE_SHIFT)
     const vx=p.x-eye.x,vz=p.z-eye.z
     for(let d=site.d-span;d<=site.d+1;d++){
       const a=heading(d),cx=cos(a),cz=sin(a)
@@ -175,7 +176,7 @@ for(const site of roadSigns){
       const x=eye.x-r.x,z=eye.z-r.z
       const t=clamp((z*cx-x*cz)/(vx*cz-vz*cx),0,1)
       const gap=(cx*(x+vx*t)+cz*(z+vz*t))*side
-      if(gap>3.64)row[offset+d]=Math.max(row[offset+d],gap+.28)
+      if(gap>3.64+WIDEN)row[offset+d]=Math.max(row[offset+d],gap+.28)
     }
   }
   // The bank below the coastal apex drops a full storey. A tree rooted
@@ -184,14 +185,15 @@ for(const site of roadSigns){
   for(let d=site.d-1;d<=site.d+1;d++)row[offset+d]=Math.max(row[offset+d],abs(site.x)+clearance)
 }
 // Called after sampling each candidate, so moving a rock never re-seeds
-// the town or the rest of the hillside.
+// the town or the rest of the hillside. l is in the main route's frame
+// (as the scatter plans); the pockets are measured where the signs stand.
 export function signPocket(d,l,forward=.64,radius=.32){
   const row=pockets[l>0?1:0]
   let best=0
   for(let i=Math.max(0,offset+floor(d-forward)),end=Math.min(row.length-1,offset+Math.ceil(d+forward));i<=end;i++){
     if(row[i]>best)best=row[i]
   }
-  return best?Math.max(0,best+radius-abs(l)):0
+  return best?Math.max(0,best-WIDEN+radius-abs(l)):0
 }
 
 // Height of the soil touching the post in its own local frame. On a
