@@ -102,7 +102,7 @@ Every frame at 60, 30 or 120 Hz now moves the car the same distance, and no shad
 
 ## Exhaust pops
 
-Every drivable car now crackles when you lift off at high revs, bangs on a full-throttle upshift and on the limiter, and often blips on a downshift. Each bang puts a short flame at the car's own exhaust tips (`docs/CAR_SYSTEM_NOTES.md` item 35). To hear and see it, drive hard in 3rd or 4th, then lift off completely. A flame lasts about a tenth of a second, as on a real car. Settings › Driving › **Exhaust pops** turns the sound and the flames off together.
+Every drivable car now crackles when you lift off at high revs, bangs on a full-throttle upshift and on the limiter, and often blips on a downshift. Each bang puts a short flame at the car's own exhaust tips (`docs/CAR_SYSTEM_NOTES.md` item 35). To hear and see it, drive hard in 3rd or 4th, then lift off completely. A strong bang shows flame for about a fifth of a second. Settings › Driving › **Exhaust pops** turns the sound and the flames off together.
 
 If a converted car's flames come from the wrong place, the importer has misread its exhaust. Measure the outlets again with `blender -b --factory-startup --python art/coachwork.py -- import outlets <slot>`, then run `node tools/forza-to-strada.mjs`.
 

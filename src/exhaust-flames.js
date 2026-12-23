@@ -9,9 +9,11 @@ import {random,smooth} from './route.js'
 
 const {max,exp,PI}=Math
 const V=T.Vector3
-// Gas leaves the pipe at this speed behind the car, m/s, and a flame burns
-// for this long, s. A bang is a short burst; a crackle a single tongue.
-export const FLAME_SPEED=[7,13],FLAME_LIFE=[.055,.11]
+// Gas leaves the pipe at this speed behind the car, m/s, and each puff of
+// flame burns for this long, s. A bang is a jet that keeps burning at the
+// pipe for JET_TIME (the weakest to the strongest bang), s, fed at JET_RATE
+// puffs a second; a crackle is a short tongue.
+export const FLAME_SPEED=[7,13],FLAME_LIFE=[.07,.13],JET_TIME=[.07,.17],JET_RATE=70,FLAME_BORE=.045
 // Outlets for a body that names none: two pipes low at the tail, m.
 export function fallbackOutlets(tail){
   return [[-.45,.3,tail-.04,.05],[.45,.3,tail-.04,.05]]
@@ -31,6 +33,7 @@ export class ExhaustFlames{
     this.rng=random(0x7a11f1e)
     this.flames=[]
     this.glows=[]
+    this.jets=[]
     this.carry=0
     this.time=null
     this.distance=null
@@ -42,6 +45,7 @@ export class ExhaustFlames{
     this.time=this.distance=null
     this.flames.length=0
     this.glows.length=0
+    this.jets.length=0
     this.carry=0
     this.draws.clouds.upload(0)
     this.draws.halos.upload(0)
@@ -51,12 +55,14 @@ export class ExhaustFlames{
     const r=this.rng,[x,y,z,radius,up=0]=o
     if(this.flames.length>=exhaustLimits.clouds)this.flames.shift()
     const speed=FLAME_SPEED[0]+(FLAME_SPEED[1]-FLAME_SPEED[0])*r()
-    // Out of the pipe: straight back, or up for a pipe through the bodywork.
-    const back=1-up,rise=.25+.7*r()
+    // Out of the pipe: straight back, or up for a pipe through the bodywork,
+    // where the air over the car bends the flame back. A narrow pipe still
+    // shows a flame of FLAME_BORE at least.
+    const back=1-up,rise=.25+.7*r(),bore=max(radius,FLAME_BORE)
     this.flames.push({
       p:new V(x+(r()-.5)*radius,y+.02*up+(r()-.5)*radius*back,z+.02*back+(r()-.5)*radius*up),
-      v:new V((r()-.5)*1.2+x*.6,rise*back+speed*up,speed*back+.3*speed*up),
-      radius:radius*(1.6+1.4*r())*size,
+      v:new V((r()-.5)*1.2+x*.6,rise*back+.45*speed*up,speed*back+.35*speed*up),
+      radius:bore*(1.6+1.4*r())*size,
       life:FLAME_LIFE[0]+(FLAME_LIFE[1]-FLAME_LIFE[0])*r(),
       age:0,heat:(1.15+.5*r())*power,seed:15*r(),aspect:1.5+.5*r(),angle:(r()-.5)*.3,spin:(r()-.5)*.6
     })
@@ -74,26 +80,34 @@ export class ExhaustFlames{
     this.distance=s.d
     const r=this.rng
     for(const {strength} of afterfire.take()){
+      const time=JET_TIME[0]+(JET_TIME[1]-JET_TIME[0])*strength,size=.85+.7*strength,power=.8+.4*strength
       for(const o of outlets){
-        const count=2+Math.round(3*strength)
-        for(let i=0;i<count;i++)this.spawn(o,.7+.6*strength,.8+.4*strength)
+        // The first puffs light at once; the jet feeds the rest.
+        for(let i=0,n=2+Math.round(2*strength);i<n;i++)this.spawn(o,size,power)
+        this.jets.push({o,left:time,size,power,carry:0})
         if(this.glows.length<exhaustLimits.halos)
-          this.glows.push({o,age:0,life:.07+.03*strength,radius:(.32+.3*strength)*o[3]/.05,power:.3+.45*strength})
+          this.glows.push({o,age:0,life:time+.05,radius:(.4+.35*strength)*o[3]/.05,power:.35+.5*strength})
       }
     }
     if(dt>0){
-      // A crackling pipe shows a tongue of flame now and then.
+      for(const j of this.jets){
+        j.carry+=Math.min(dt,j.left)*JET_RATE
+        j.left-=dt
+        while(j.carry>=1){j.carry--;this.spawn(j.o,j.size*(.8+.2*r()),j.power)}
+      }
+      this.jets=this.jets.filter(j=>j.left>0)
+      // A crackling pipe shows a short tongue of flame now and then.
       this.carry+=dt*afterfire.crackle*16
       while(this.carry>=1){
         this.carry--
-        if(r()<.65)this.spawn(outlets[Math.floor(r()*outlets.length)],.45+.35*r(),.75)
+        if(r()<.65)this.jets.push({o:outlets[Math.floor(r()*outlets.length)],left:.025+.03*r(),size:.5+.35*r(),power:.75,carry:1})
       }
       for(const f of this.flames){f.age+=dt;f.p.addScaledVector(f.v,dt);f.v.multiplyScalar(exp(-2.2*dt))}
       for(const g of this.glows)g.age+=dt
       this.flames=this.flames.filter(f=>f.age<f.life)
       this.glows=this.glows.filter(g=>g.age<g.life)
     }
-    const any=this.flames.length>0||this.glows.length>0
+    const any=this.flames.length>0||this.glows.length>0||this.jets.length>0
     this.root.visible=any
     if(!any){this.draws.clouds.upload(0);this.draws.halos.upload(0);return}
     shell.updateWorldMatrix(true,false)

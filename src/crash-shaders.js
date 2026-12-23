@@ -318,7 +318,7 @@ const glow=(uniforms,capacity)=>new Batch('Impact glow',capacity,{flash:4,streng
   {uniforms,vertexShader:haloVertex,fragmentShader:haloFragment,...add},118)
 // The exhaust's afterfire (src/exhaust-flames.js) burns with the same fire
 // and glow as a crash: the same shaders, so the same compiled programs.
-export const exhaustLimits={clouds:48,halos:8}
+export const exhaustLimits={clouds:96,halos:16}
 export function exhaustPasses(u,heat,plane){
   const uniforms={...u,heatSpot:{value:heat},groundPlane:{value:plane}}
   return {clouds:fireCloud(uniforms,exhaustLimits.clouds),halos:glow(uniforms,exhaustLimits.halos)}

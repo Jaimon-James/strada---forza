@@ -169,9 +169,13 @@ test('Flames burst from every outlet on a bang, stay at the pipes at speed and g
     const near=Math.min(...outlets.map(o=>new T.Vector3(o[0],o[1],o[2]).applyMatrix4(body.shell.matrixWorld).distanceTo(at)))
     assert(near<1,'a flame drifted '+near.toFixed(2)+' m from the pipes')
   }
-  for(let i=0;i<20;i++){s.time+=1/60;fx.update(s,body,a,outlets)}
+  // A strong bang is still burning at the pipes after 0.15 s, out by 0.5 s.
+  for(let i=4;i<=9;i++){s.time+=1/60;fx.update(s,body,a,outlets)}
+  assert(fx.draws.clouds.mesh.geometry.instanceCount>=outlets.length,'still burning at 0.15 s')
+  for(let i=10;i<=30;i++){s.time+=1/60;fx.update(s,body,a,outlets)}
   assert.equal(fx.draws.clouds.mesh.geometry.instanceCount,0)
   assert.equal(fx.root.visible,false)
+  assert.equal(fx.jets.length,0)
 })
 test('A crackling pipe shows flames now and then; a route jump clears them; upward pipes burn upwards',()=>{
   const {body,fx}=stage(),a=new Afterfire(),s={time:0,d:0}
