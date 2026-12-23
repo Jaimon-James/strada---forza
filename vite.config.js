@@ -11,7 +11,7 @@
 export default {
   server:{
     watch:{
-      ignored:['**/local-build/**','**/local-assets/**','**/forza/**','**/dist/**','**/play/**','**/temp/**']
+      ignored:['**/local-build/**','**/local-assets/**','**/forza/**','**/dist/**','**/play/**','**/temp/**','**/no-hesi-maps/**']
     }
   }
 }
