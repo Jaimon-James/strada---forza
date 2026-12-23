@@ -38,3 +38,8 @@ fh2_car_specs.csv
 *.gr2
 *.avpins
 *.shaderbin
+
+# Assetto Corsa maps you downloaded, under their authors' terms. Local only:
+# never commit, build or deploy. tools/check-local-assets.mjs enforces this.
+/no-hesi-maps/
+*.kn5

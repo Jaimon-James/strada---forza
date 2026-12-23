@@ -1,6 +1,7 @@
 // Licence guard for private game data. Files from your own copy of Forza
 // Horizon 2 (forza/), anything converted from them (local-assets/, specs/
-// exports) and other game file types are for local use only. The check fails
+// exports), Assetto Corsa maps you downloaded (no-hesi-maps/, .kn5) and other
+// game file types are for local use only. The check fails
 // when any of them is tracked by git or reaches a folder that is published
 // or built into the game: public/, src/, art/, dist/ and play/.
 //
@@ -20,9 +21,9 @@ import {fileURLToPath} from 'node:url'
 
 // Assembled from two parts so the guard and its test never contain the tag.
 export const LOCAL_TAG='STRADA-'+'LOCAL-ONLY'
-const PRIVATE_ROOTS=['forza','local-assets']
-const PRIVATE_FOLDERS=new Set(['forza','local-assets','specs'])
-const PRIVATE_TYPES=new Set(['.slt','.modelbin','.swatchbin','.carbin','.gr2','.avpins','.shaderbin'])
+const PRIVATE_ROOTS=['forza','local-assets','no-hesi-maps']
+const PRIVATE_FOLDERS=new Set(['forza','local-assets','specs','no-hesi-maps'])
+const PRIVATE_TYPES=new Set(['.slt','.modelbin','.swatchbin','.carbin','.gr2','.avpins','.shaderbin','.kn5'])
 const PRIVATE_NAMES=new Set(['fh2_car_specs.csv','locators.xml','carattribs.xml','physicsdefinition.bin'])
 const SHIPPING=['public','src','art','dist','play']
 const BUILT=new Set(['dist','play'])
