@@ -8,8 +8,8 @@
 // The three cars in CARS (tools/forza-to-strada.mjs) are tuned there against
 // published road tests. The others have only the database's figures, which
 // the converter copies into reference.database of each spec. This varies
-// engine.responseTime (throttle and boost build-up) on the car bench until
-// the 0-60 mph time matches, writes the values to forza/tuning.json and runs
+// engine.launchResponse (how fast drive builds when pulling away) on the
+// car bench until the 0-60 mph time matches, writes the values to forza/tuning.json and runs
 // the converter again, which puts them into the specs (withTuning).
 //
 // Both folders are private: forza/ and local-assets/ are ignored by git and
@@ -68,16 +68,16 @@ function main(){
   const tuned=file.cars??{}
   for(const spec of chosen){
     const target=spec.reference.database.zeroTo60mph
-    const measure=responseTime=>{
-      applyCar({...spec,engine:{...spec.engine,responseTime}})
+    const measure=launchResponse=>{
+      applyCar({...spec,engine:{...spec.engine,launchResponse}})
       return straight(spec.slot,{stopAt:MPH60+1,limit:30}).to60mph
     }
-    const before=measure(spec.engine.responseTime)
+    const now=spec.engine.launchResponse??spec.engine.responseTime,before=measure(now)
     const fit=fitResponseTime(measure,target)
     applyCar(spec)
-    tuned[spec.id]={responseTime:fit.responseTime,zeroTo60mph:{target,bench:+fit.measured.toFixed(3)}}
+    tuned[spec.id]={launchResponse:fit.responseTime,zeroTo60mph:{target,bench:+fit.measured.toFixed(3)}}
     console.log(`slot ${String(spec.slot).padStart(2)} ${spec.id.padEnd(22)} 0-60 mph ${before.toFixed(2)} s -> ${fit.measured.toFixed(2)} s `+
-      `(target ${target.toFixed(2)} s), responseTime ${spec.engine.responseTime} -> ${fit.responseTime}`+
+      `(target ${target.toFixed(2)} s), launchResponse ${now} -> ${fit.responseTime}`+
       (fit.reached?'':'  NOT REACHED within the range'))
   }
   writeFileSync(tuningPath,JSON.stringify({...file,cars:tuned},null,1)+'\n')

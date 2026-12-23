@@ -90,11 +90,13 @@ test('The limiter sits 10 % above the tach redline, but not past the end of the 
 })
 
 test('Private tuning fills only cars without tuning in CARS',()=>{
-  const tuned={MADE_A:{responseTime:.7,zeroTo60mph:{target:3,bench:3}},MADE_B:{responseTime:0}}
-  assert.deepEqual(withTuning({media:'MADE_A'},tuned).tuning,{responseTime:.7})
+  const tuned={MADE_A:{launchResponse:.7,zeroTo60mph:{target:3,bench:3}},MADE_B:{launchResponse:0},MADE_OLD:{responseTime:.8}}
+  assert.deepEqual(withTuning({media:'MADE_A'},tuned).tuning,{launchResponse:.7})
   assert.equal(withTuning({media:'MADE_B'},tuned).tuning,undefined)
   assert.equal(withTuning({media:'MADE_C'},tuned).tuning,undefined)
-  assert.deepEqual(withTuning({media:'MADE_A',tuning:{responseTime:.2}},tuned).tuning,{responseTime:.2})
+  // A file from before launches had their own rate: the same launch fit.
+  assert.deepEqual(withTuning({media:'MADE_OLD'},tuned).tuning,{launchResponse:.8})
+  assert.deepEqual(withTuning({media:'MADE_A',tuning:{launchResponse:.2}},tuned).tuning,{launchResponse:.2})
   assert.deepEqual(withTuning({media:'MADE_A'}).tuning,undefined)
 })
 
@@ -137,13 +139,22 @@ test('The global factors keep the Verona means of grip, downforce and body dampi
   close(mean(i=>specs[i].suspension.bodyDamping),1,1e-9)
 })
 
-test('Hand tuning replaces the slot value and is listed as estimated',()=>{
+test('Hand tuning sets the launch only, and is listed as estimated',()=>{
   const factors={INERTIA_K:.757,GRIP_SCALE:1.1,AERO_SCALE:2e-4,DAMPING_SCALE:1.5}
-  const hand={...CARS[2],tuning:{responseTime:.9}}
+  const hand={...CARS[2],tuning:{launchResponse:.9}}
   const car=convertCar(madeUpRaw({aspiration:'Twin Turbo'}),hand,factors)
-  assert.equal(car.engine.responseTime,.9)
-  assert.ok(car.estimated.includes('engine.responseTime (tuned with the bench)'))
-  assert.ok(!car.fromVerona.fields.some(f=>f.startsWith('engine.responseTime')))
+  assert.deepEqual(validateCar(car),[])
+  assert.equal(car.engine.launchResponse,.9)
+  // Out of a corner the car builds drive at its induction's own rate.
+  assert.equal(car.engine.responseTime,cars.find(c=>c.id===car.fromVerona.induction).engine.responseTime)
+  assert.ok(car.estimated.includes('engine.launchResponse (tuned with the bench)'))
+  assert.ok(car.fromVerona.fields.includes('engine.responseTime (induction)'))
+  assert.deepEqual([derive(car).setup.launch,derive(car).setup.delivery],[.9,car.engine.responseTime])
+  // A launch quicker than the engine's own rate is its rate everywhere.
+  const quick={...car,engine:{...car.engine,launchResponse:.05}}
+  assert.deepEqual([derive(quick).setup.launch,derive(quick).setup.delivery],[.05,.05])
+  const plain=convertCar(madeUpRaw(),{...CARS[2],tuning:undefined},factors)
+  assert.equal(plain.engine.launchResponse,undefined)
   assert.equal(car.audio.turbo,cars[2].audio.turbo)
 })
 
@@ -214,7 +225,7 @@ test('The lineup keeps the first three and earlier slots, and adds new cars in i
   assert.deepEqual([fresh[3].make,fresh[3].displayName],['Maker','Alpha'])
   assert.deepEqual([fresh[4].make,fresh[4].displayName],['Other Make','Other Make Beta Two'])
   assert.deepEqual([fresh[5].make,fresh[5].displayName],['NEW','Gamma'])
-  assert.equal(fresh[0].tuning.responseTime,CARS[0].tuning.responseTime)
+  assert.equal(fresh[0].tuning.launchResponse,CARS[0].tuning.launchResponse)
   // A car keeps its earlier place; a removed car's slot is packed.
   const again=lineupFrom(index.filter(e=>e.id!=='NEW_Alpha_01'),[...fresh.map(h=>({slot:h.slot,id:h.media})),{slot:6,id:'GONE_Car_00'}].reverse())
   assert.deepEqual(again.map(h=>[h.slot,h.media]).slice(3),[[3,'NEW_Beta_02'],[4,'NEW_Gamma_03']])

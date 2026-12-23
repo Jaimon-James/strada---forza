@@ -117,7 +117,7 @@ All are explained in `docs/CAR_SYSTEM_NOTES.md` §8:
 - A model reaching more than 2.73 m from its centre, the most the body format holds, is flattened at that limit. The importer names the parts it clamps.
 - Some models have no separate reversing lamp.
 - The cars stop a few per cent short of the database's top speed: Strada's limiter starts closing the throttle at 95 % of the limit.
-- A car tuned with a long response time to match the database's 0-60 mph time is also slow to respond on the throttle out of corners.
+- A car tuned with a long launch to match the database's 0-60 mph time is slow to pull away from rest. Once moving, it responds on the throttle as quickly as a Verona car with the same induction (`docs/CAR_SYSTEM_NOTES.md` item 32).
 - All the added cars past the first three use the Falco R cockpit and engine-sound tracts; the M600 is right-hand drive in reality, but the cockpit is left-hand drive.
 - Distant-car copies and crash debris use the slot's Verona shapes.
 - Where the steered front tyre needs it, a body can be a few centimetres wider than the real car.

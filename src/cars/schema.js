@@ -67,6 +67,9 @@
  * @property {number} redline         rpm. Also the limiter.
  * @property {number} torqueScale     Multiplies the analytic shape. 1 for 'curve'.
  * @property {number} responseTime    s. Throttle and boost build-up.
+ * @property {number} [launchResponse] s. Build-up when pulling away from rest, until the
+ *   first lift (src/chassis.js, LAUNCH_SPEED). Defaults to responseTime. When it is the
+ *   quicker of the two, the car builds drive at this rate everywhere.
  * @property {number[][]} [torqueCurve]  [rpm, N·m] pairs, for type 'curve'.
  * @property {number} [peakTorque]    N·m.
  * @property {number} [peakTorqueRpm]
@@ -194,6 +197,7 @@ export function validateCar(car){
   const engine=car.engine
   need(['strada','curve'].includes(engine.type),"engine.type must be 'strada' or 'curve'")
   for(const path of ['engine.power','engine.redline','engine.torqueScale','engine.responseTime'])number(path,positive,'positive')
+  if(engine.launchResponse!==undefined)number('engine.launchResponse',positive,'positive')
   number('engine.cylinders',x=>Number.isInteger(x)&&x>0,'a cylinder count')
   if(engine.type==='curve'){
     const curve=engine.torqueCurve

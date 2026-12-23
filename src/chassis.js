@@ -7,6 +7,9 @@ import {bank,clamp,curve,grade,heading,mix,smooth,tunnelShade,LENGTH} from './ro
 const {abs,atan,atan2,cos,exp,max,min,sign,sin,sqrt,tanh}=Math
 export const damp=(a,b,g,t)=>mix(a,b,1-exp(-g*t))
 const GRAVITY=9.81
+// Pulling away: below LAUNCH_SPEED (m/s) the next build-up of drive is a
+// launch, and it lasts until the driver's throttle falls below LAUNCH_LIFT.
+export const LAUNCH_SPEED=2,LAUNCH_LIFT=.3
 // Distances in metres, inertia per kg in m², redline speeds by gear in km/h.
 // front and drive give the front axle's share of static weight and torque.
 // aero adds vertical load in g per (m/s)², delivery is throttle lag in s.
@@ -93,7 +96,11 @@ function powertrain(s,cfg,dt){
   const load=s.rpm/rev
   const opening=paddle?max(throttle*(1-smooth(.968,1.,max(load,coupled/rev))),match*.15)
     :throttle*(1-smooth(.952,1.008,load))
-  const boostLag=opening>s.driveLoad?1/cfg.delivery:20
+  // A launch builds drive at the launch rate (cfg.launch, engine.launchResponse);
+  // every other opening of the throttle at the engine's own (cfg.delivery).
+  if(speed<LAUNCH_SPEED)s.launch=true
+  else if(throttle<LAUNCH_LIFT)s.launch=false
+  const boostLag=opening>s.driveLoad?1/(s.launch?cfg.launch??cfg.delivery:cfg.delivery):20
   s.driveLoad=damp(s.driveLoad,opening,boostLag,dt)
   const shiftCut=s.shift>0?smooth(1,.77,s.shift/s.shiftLength)*smooth(.03,.59,s.shift/s.shiftLength):0
   // A car with a measured torque curve (src/cars) replaces the shared shape:
@@ -163,7 +170,7 @@ function axle(l,r,request,alpha,capacity,corner,priority,modulation,lock,braking
 export function resetChassis(s){
   Object.assign(s,{
     vel:0,sideVel:0,lat:0,yaw:0,rot:0,steer:0,slide:0,angle:0,wheel:0,
-    gear:1,rpm:934,shift:0,shiftLength:0,request:0,downshift:false,driveLoad:0,throttle:0,brake:0,hand:0,reverseHold:0,
+    gear:1,rpm:934,shift:0,shiftLength:0,request:0,downshift:false,driveLoad:0,launch:true,throttle:0,brake:0,hand:0,reverseHold:0,
     brakeLight:0,reverseLight:0,frontWheel:0,rearWheel:0,
     pitch:0,roll:0,heave:0,shake:0,slip:0,camYaw:0,camRoll:0,lamps:0,
     ax:0,ay:0,normalG:1,abs:0,tcs:0,pitchRate:0,rollRate:0,heaveRate:0,

@@ -44,11 +44,12 @@ const VERONA=[corsa,falco,strale]
 // tuning: values set by hand with tools/car-bench.mjs, so that 0-100 and
 // 0-200 km/h come within about 10 % of the published times while the grip
 // stays at Strada's level (docs/CAR_SYSTEM_NOTES.md §8, item 20).
-// responseTime is Strada's throttle and boost build-up, which a car
-// otherwise takes from a Verona car (inductionFor); a turbo builds boost
-// more slowly.
+// launchResponse is how fast drive builds when pulling away from rest
+// (engine.launchResponse, src/chassis.js LAUNCH_SPEED). Every other time
+// the throttle opens, a car builds drive at the responseTime of the Verona
+// car with its induction (inductionFor); a turbo builds boost more slowly.
 export const CARS=[
-  {slot:0,verona:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{responseTime:.605},
+  {slot:0,verona:0,media:'POR_911GT2_12',make:'Porsche',displayName:'911 GT2 RS',crank:'even',tuning:{launchResponse:.605},
     reference:{zeroTo100:3.5,zeroTo200:9.8,topSpeed:330/3.6,sources:{
       zeroTo100:'Porsche press release, May 2010: https://newswire.ca/news-releases/911-gt2-rs-the-most-powerful-street-legal-porsche-of-all-time-539810871.html',
       zeroTo200:'Porsche press release, May 2010 (as above)',
@@ -59,7 +60,7 @@ export const CARS=[
       zeroTo200:'Ferrari: https://458speciale.ferrari.com',
       topSpeed:'Ferrari: over 325 km/h',
       braking100:'Auto Bild test, via https://fastestlaps.com/tests/msl2m4m1lblc'}}},
-  {slot:2,verona:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{responseTime:1.053},
+  {slot:2,verona:2,media:'FER_GTO_84',make:'Ferrari',displayName:'288 GTO',crank:'flat-plane',tuning:{launchResponse:1.053},
     reference:{zeroTo100:4.9,zeroTo200:15,topSpeed:305/3.6,sources:{
       zeroTo100:'Secondary sources, no Ferrari sheet found: https://www.auto-data.net/en/ferrari-288-gto-2.9-v8-400hp-43702',
       zeroTo200:'Secondary source: https://www.italpassion.fr/en/cars/ferrari-288-gto/. FastestLaps lists 13.0 s '+
@@ -245,12 +246,14 @@ export function inductionFor(aspiration,base,verona=VERONA){
 }
 
 // Private tuning, forza/tuning.json (tools/tune-local-cars.mjs writes it):
-// {cars:{<media>:{responseTime, ...}}}. It holds values fitted to the game's
-// own times, so it stays with the game data. A car tuned in CARS keeps that.
+// {cars:{<media>:{launchResponse, ...}}}. It holds values fitted to the
+// game's own times, so it stays with the game data. A car tuned in CARS keeps
+// that. A file written before launches had their own rate names the value
+// responseTime; it was fitted on the same launch, so it is read the same.
 export function withTuning(hand,tuned={}){
   if(hand.tuning)return hand
-  const responseTime=tuned[hand.media]?.responseTime
-  return responseTime>0?{...hand,tuning:{responseTime}}:hand
+  const launchResponse=tuned[hand.media]?.launchResponse??tuned[hand.media]?.responseTime
+  return launchResponse>0?{...hand,tuning:{launchResponse}}:hand
 }
 
 // ---------------------------------------------------------------- One car
@@ -318,7 +321,8 @@ export function convertCar(raw,hand,factors){
     },
     mass:{kg:mass,frontShare,cgHeight:weight.CMHeight,yawInertia:round(INERTIA_K*(body.Length**2+body.Width**2)/12*mass)},
     engine:{
-      type:'curve',power,redline,torqueScale:1,responseTime:hand.tuning?.responseTime??breath.engine.responseTime,
+      type:'curve',power,redline,torqueScale:1,responseTime:breath.engine.responseTime,
+      ...(hand.tuning?.launchResponse?{launchResponse:hand.tuning.launchResponse}:{}),
       torqueCurve:torqueCurveFrom({values,torqueScale:curve.TorqueScale,boost:boost?.MaxScale??1,
         maxRPM:cam.TorqueCurveMaxRPM,entries:cam.NumRPMEntriesArray,redline,peakPower:power}),
       peakTorque:car.SimPeakTorque*100,peakTorqueRpm:round(car.SimPeakTorqueAngVel*30/PI),peakPowerRpm:round(car.SimPeakAngVel*30/PI),
@@ -367,7 +371,7 @@ export function convertCar(raw,hand,factors){
     ],
     // Fields borrowed from a Verona car: base from veronaFor, induction from inductionFor.
     fromVerona:{base:verona.id,induction:breath.id,fields:[
-      'model','dimensions.nose','dimensions.tail','dimensions.width',...(hand.tuning?.responseTime?[]:['engine.responseTime (induction)']),'tyres.corneringStiffness',
+      'model','dimensions.nose','dimensions.tail','dimensions.width','engine.responseTime (induction)','tyres.corneringStiffness',
       'tyres.aquaplaningSpeed','brakes.frontBias','brakes.cooling','brakes.fade','steering.maxAngle','audio.character','audio.lag',
       ...(natural?[]:['audio.turbo (induction)']),'paint',...(hand.slot<VERONA.length?['raceNumber']:[]),'cockpit'
     ]},

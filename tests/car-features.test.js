@@ -23,7 +23,7 @@ function drive(change,seconds,input){
     const trace=[]
     for(let i=0;i<Math.round(seconds/TICK);i++){
       s.tick(typeof input==='function'?input(i*TICK):input)
-      trace.push({vel:s.vel,rot:s.rot,ay:s.ay,steer:s.steer,front:abs(s.frontSlip),rear:abs(s.rearSlip)})
+      trace.push({vel:s.vel,rot:s.rot,ay:s.ay,steer:s.steer,front:abs(s.frontSlip),rear:abs(s.rearSlip),load:s.driveLoad,launch:s.launch})
     }
     return trace
   }finally{
@@ -31,6 +31,22 @@ function drive(change,seconds,input){
     Object.assign(setup[0],saved)
   }
 }
+
+test('Pulling away builds drive at the launch rate until the first lift, then at the engine\'s own',()=>{
+  // Full throttle from rest, a lift at 4 s, full throttle again at 5 s.
+  const input=t=>({throttle:t<4||t>=5?1:0})
+  const at=(trace,t)=>trace[Math.round(t/TICK)-1]
+  const split=drive({launch:1.5,delivery:.07},6,input),slow=drive({launch:1.5,delivery:1.5},6,input)
+  assert(at(split,.5).load<.4,'the launch builds slowly: '+at(split,.5).load.toFixed(2))
+  assert(at(split,3.9).launch&&!at(split,4.9).launch,'the lift ends the launch')
+  // The launch alone sets the run to the lift, so a bench launch is unchanged.
+  assert.equal(at(split,3.9).vel,at(slow,3.9).vel)
+  assert(at(split,5.3).load>.8,'out of a corner drive builds at once: '+at(split,5.3).load.toFixed(2))
+  assert(at(slow,5.3).load<.4,'a slow engine stays slow: '+at(slow,5.3).load.toFixed(2))
+  // A car without a launch rate keeps its one rate.
+  const one=drive({launch:undefined,delivery:.07},1,input),same=drive({launch:.07,delivery:.07},1,input)
+  assert.equal(at(one,.9).vel,at(same,.9).vel)
+})
 
 test('A torque table is interpolated and held flat beyond its ends',()=>{
   const curve={rpm:[1000,3000,6000],torque:[200,400,300]}

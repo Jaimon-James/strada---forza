@@ -130,7 +130,10 @@ export function derive(car){
       nose:dimensions.nose,tail:dimensions.tail,redline:engine.redline,
       gears:drivetrain.gearRatios.map(ratio=>round(gearSpeed(engine.redline,radius,ratio,drivetrain.finalDrive))),
       corner:tyres.corneringStiffness,aero:round(aeroFor(car.aero.liftArea,mass.kg)),
-      delivery:engine.responseTime,spring:round(bodyFrequencyScale(suspension.springRate,mass.kg)),
+      // A car never builds drive more slowly than it does pulling away. A car
+      // without a launch rate pulls away at delivery (src/chassis.js).
+      delivery:Math.min(engine.responseTime,engine.launchResponse??Infinity),
+      ...(engine.launchResponse!==undefined?{launch:engine.launchResponse}:{}),spring:round(bodyFrequencyScale(suspension.springRate,mass.kg)),
       brakes:brakes.frontBias,lock:car.steering.maxAngle,boost:engine.torqueScale,
       ...extras(car)
     },
