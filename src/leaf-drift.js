@@ -95,7 +95,7 @@ export function restPose(q){
 }
 function clearPaint(l){
   const x=abs(l)
-  if(!mainRoute)return x<=4.409+WIDEN&&carriageway.lines.every(line=>abs(x-line.at)>=.172)
+  if(!mainRoute)return x>=carriageway.barrier+.06&&x<=4.409+WIDEN&&carriageway.lines.every(line=>abs(x-line.at)>=.172)
   return x>=.28&&x<3.765||x>=4.105&&x<=4.409
 }
 function hardware(d,l){

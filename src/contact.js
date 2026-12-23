@@ -1,7 +1,7 @@
 import {lineup} from './motor.js'
 import {setup} from './chassis.js'
 import {impactRide} from './ride.js'
-import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,bridges,tunnels,clamp,smooth} from './route.js'
+import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,bridges,tunnels,clamp,smooth,carriageway} from './route.js'
 
 const {sin,cos,hypot,abs,max,min,sign,PI}=Math
 export const WRECK_DELTA_V=15
@@ -267,7 +267,38 @@ export function roadWidth(d,side,rails){
   const ordinary=side<0?RAIL-.033:PAVE+.135
   return ordinary+deck*(PAVE+.057-ordinary)+tunnel*(4.405-ordinary)+(rails?.offset(d,side)??0)
 }
+// The foot of a divided road's median barrier (src/cross-section.js);
+// 0 on the main route and on undivided roads.
+const MEDIAN=carriageway.barrier
+// A car meets the median barrier from its own carriageway. The barrier
+// runs along the centreline, so the corners follow the same arc as for
+// the rail, measured toward the centre instead. Concrete does not bend.
+function medianContact(s,isPlayer){
+  const side=s.l<0?-1:1
+  const id=isPlayer?s.carId:s.id
+  const v=s.yaw+(!isPlayer&&s.sign<0?PI:0),c=cos(v),r=sin(v)
+  if(abs(s.l)-lineup[id].edge*abs(c)-2.42*abs(r)-.071>MEDIAN)return
+  const k=curve(s.d),scale=1/max(.8,1-k*s.l),arc=k*scale
+  let extent=-Infinity,px=0,py=0,count=0
+  for(const [x,y] of hulls[id]){
+    const f=c*x-r*y,l=r*x+c*y
+    const gap=-side*(l-.5*arc*f*f)
+    if(gap>extent+.019)count=px=py=0
+    if(gap>=extent-.019){
+      px+=f;py+=l;count++
+      extent=max(extent,gap)
+    }
+  }
+  const depth=MEDIAN-abs(s.l)+extent
+  if(depth<=0||!count)return
+  const a=proxy(s,isPlayer)
+  const f=px/count,l=py/count
+  const angle=heading(s.d),dx=cos(angle),dy=sin(angle)
+  const along=s.d+f*scale,at=heading(along)
+  solve(a,null,{nx:sin(at)*side,ny:-cos(at)*side,depth,x:dx*f-dy*l,y:dy*f+dx*l},-side,null,along)
+}
 export function barrierContact(s,isPlayer=true,rails=s.rails){
+  if(MEDIAN)medianContact(s,isPlayer)
   const side=s.l<0?-1:1
   if(abs(s.l)<1.747)return
   const width=roadWidth(s.d,side,rails)

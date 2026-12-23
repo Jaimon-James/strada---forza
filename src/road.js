@@ -9,7 +9,8 @@ import {signAt} from './sign-sites.js'
 import {erect,finishKit} from './placards.js'
 import {cuts} from './scatter.js'
 import {tunnelLampColors} from './tunnels-light.js'
-import {CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp,across,WIDEN} from './route.js'
+import {CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp,across,WIDEN,carriageway} from './route.js'
+import {BARRIER} from './cross-section.js'
 
 const V=T.Vector3
 const zinc=[.302,.314,.322], black=[.071,.068,.064], concrete=[.507,.478,.421], dark=[.137,.148,.157]
@@ -135,7 +136,22 @@ function handrail(b,d){
     }
   }
 }
+// A divided road's median barrier, one walk from the left foot over
+// the top to the right foot, like the kerb. Far away each face and the
+// top are a single quad.
+const barrierWalk=[...BARRIER.map(([l,h])=>[-l,h]),...[...BARRIER].reverse()]
+function medianBarrier(b,d){
+  const start=b.pos.length/3
+  for(let i=1;i<barrierWalk.length;i++){
+    const [l,h]=barrierWalk[i-1],[k,z]=barrierWalk[i]
+    ribbon(b,d,l,h,k,z,concrete)
+  }
+  span(b,start,0,2)
+  span(b,start,3,3)
+  span(b,start,4,6)
+}
 function fixtures(b,g,d){
+  if(carriageway.barrier)medianBarrier(b,d)
 
   const tunnel=ranges(d,tunnels,4)
   const bridge=ranges(d,bridges,3)

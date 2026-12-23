@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
-import {bank,bridges,clamp,curve,grade,heading,ranges,roadPoint,smooth,terrainHeight,tunnels,WIDEN} from './route.js'
+import {bank,bridges,clamp,curve,grade,heading,ranges,roadPoint,smooth,terrainHeight,tunnels,WIDEN,carriageway} from './route.js'
 import {railKind} from './rails.js'
+import {BARRIER} from './cross-section.js'
 
 const {abs,cos,sin,sqrt,min,max,sign,round}=Math
 const center=new Vector3()
@@ -13,6 +14,11 @@ const boreWidth=5.52,spring=2.92
 // The kerb, beams and verge sit this much further out on a wider road
 // (src/cross-section.js); 0 on the main route.
 const W=WIDEN
+// A divided road's median barrier: the foot, and the top a chip can
+// clear. 0 on the main route and on undivided roads.
+const MEDIAN=carriageway.barrier,barrierTop=BARRIER.at(-1)[1]
+// Whether a fragment moving from lastL to l reaches the median barrier.
+export const nearMedian=(lastL,l,r)=>MEDIAN>0&&((lastL<0)!==(l<0)||min(abs(lastL),abs(l))-r<MEDIAN)
 
 // Solve the horizontal arc projection first. A vertical drop must not move
 // a contact uphill. The arc table stores metres travelled, not horizontal
@@ -134,8 +140,32 @@ function beam(p,lastL,lastY,width,lo,hi,elastic,fresh=false){
   return true
 }
 
+// Send a fragment back to the carriageway it came from, unless it
+// clears the barrier's top. A fresh fragment stays on the side it starts.
+function median(p,lastL,lastY,fresh){
+  const g=p.ground,r=p.radiusHit
+  const side=sign(fresh?g.l:lastL)||1,x=side*g.l,from=fresh?x:side*lastL
+  if(x-r>=MEDIAN)return false
+  const travel=x-from,surface=MEDIAN+r
+  const fraction=abs(travel)>.0001?clamp((surface-from)/travel,0,1):1
+  const height=lastY+(g.y-lastY)*fraction
+  if(height>barrierTop+r)return false
+  normal.copy(g.wall).multiplyScalar(side)
+  const vn=normal.dot(p.v)
+  p.p.addScaledVector(normal,.001+(surface-x)*(vn<0&&!fresh?1.31:1))
+  if(vn<0){
+    if(!fresh&&vn< -1.6)p.glance?.(normal,-vn,p.p,r)
+    p.v.addScaledVector(normal,-vn).multiplyScalar(.879).addScaledVector(normal,-.31*vn)
+    p.trail=0
+    if(p.q)p.spin*=-.69
+  }
+  g.locate(p.p,g.d)
+  return true
+}
+
 export function verge(p,lastL,lastY,fresh=false){
   const g=p.ground
+  if(nearMedian(lastL,g.l,p.radiusHit)&&median(p,lastL,lastY,fresh))return
   const x=abs(g.l),r=p.radiusHit
   if(g.vault&&(x+r>boreWidth||g.y+r>spring)){
     // Elliptical roof above the vertical spring line. Use its inward

@@ -50,7 +50,15 @@ On a wider road:
 - **Built from the lanes.** The road mesh columns, the paint in the road shader (`laneGLSL`) and its grip effect in `ride.js` (`paintCover`). Each lane gets its own wheel-track wear and puddle pattern (`laneTrack`), in the shader and in the physics' puddle sampler.
 - **Main-route frame.** Scenery is planned in main-route offsets and moved out when it becomes a world point: the scatter's `plant`, `outward(l)`. Sign sites are stored where they stand, and `signPocket` answers in the scenery's frame.
 
-`src/maps/larga.js` is the test road with three 3.6 m lanes each way, a 1.2 m median and 2.4 m shoulders.
+### Median barrier
+
+A median above 0 puts a concrete barrier on the centreline: the published New Jersey shape, 813 mm tall, 610 mm across the foot and 152 mm across the top (`BARRIER`). The median must be at least 0.61 m so the foot fits. `carriageway.barrier` is half the foot, or 0 when there is no barrier.
+- **Mesh.** `road.js` draws it in the hard batch with the kerb's concrete, and as three quads far away.
+- **Cars.** `barrierContact` in `contact.js` first meets the foot from the car's own carriageway, with the rail's arc correction, then the outer rail as before. Concrete doesn't bend, so there's no rail wear.
+- **Debris.** Chips and sparks bounce off the foot back to the side they came from, or fly over the top (`crash-road.js`, `debris.js`).
+- **Surface.** The road shader darkens the asphalt by the foot, and leaves keep off it.
+
+`src/maps/larga.js` is the test road with three 3.6 m lanes each way, a 1.2 m median with a barrier and 2.4 m shoulders.
 
 ## A map's shape
 
@@ -67,5 +75,4 @@ See the comment at the top of `src/maps/schema.js`. `checkMap` enforces:
 
 - **Bridges, tunnels, towns and creeks on a map.** Their meshes are baked for the main route, so a map's lists stay empty for now. Forests work.
 - **Lighting and sky.** They are still set for the lake valley, and the sky keeps its mountain silhouettes.
-- **Median barrier.** Lanes, rails and collisions for a centre barrier (step 2b).
 - **Lanes for cars.** Traffic, the rival and the start position still use the main route's lane (step 2c).

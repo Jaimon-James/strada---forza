@@ -6,7 +6,9 @@
 //   lanes     lanes each way
 //   lane      lane width
 //   median    centreline to the inner edge line; 0 puts a dashed centre
-//             line on the centreline instead
+//             line on the centreline instead. Any other median has a
+//             concrete barrier on the centreline (BARRIER), so it must
+//             leave room for the barrier's foot
 //   shoulder  paved width beyond the outer edge line
 //   dash      [paint length, period] of the dashed lines
 //
@@ -16,9 +18,16 @@
 // widen = pave - 4.25, which is exactly 0 on the main route.
 export const CAMBER=-.00117
 
+// The median barrier: the published New Jersey concrete shape, 813 mm
+// tall, 610 mm across the foot and 152 mm across the top. Points go up
+// one face as [offset from the centreline, height]; the foot starts a
+// little below the road so no seam shows. Cars and debris meet the foot.
+export const BARRIER=Object.freeze([[.305,-.04],[.305,.076],[.127,.33],[.076,.813]].map(p=>Object.freeze(p)))
+const FOOT=BARRIER[0][0]
+
 export const MAIN=Object.freeze({
   lanes:1,lane:3.937,median:0,shoulder:.313,dash:Object.freeze([3.4,9]),
-  edgeLine:3.937,pave:4.25,rail:4.68,widen:0,
+  edgeLine:3.937,pave:4.25,rail:4.68,widen:0,barrier:0,
   centres:Object.freeze([2.033]),
   lines:Object.freeze([Object.freeze({at:0,dashed:true}),Object.freeze({at:3.937,dashed:false})]),
   // Road mesh columns on one side; the strip mirrors them.
@@ -35,6 +44,7 @@ export function crossSection(road){
     if(typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi)throw Error(`road.${key} must be ${lo}-${hi}`)
   }
   if(!Number.isInteger(r.lanes))throw Error('road.lanes must be a whole number')
+  if(r.median>0&&r.median<2*FOOT)throw Error(`road.median must be 0, or at least ${2*FOOT} to fit the barrier`)
   if(!Array.isArray(r.dash)||r.dash.length!==2||!(r.dash[0]>0&&r.dash[1]>r.dash[0]))throw Error('road.dash must be [paint, period], paint shorter than period')
   const edgeLine=r.median+r.lanes*r.lane
   const pave=edgeLine+r.shoulder
@@ -56,6 +66,8 @@ export function crossSection(road){
   return Object.freeze({
     lanes:r.lanes,lane:r.lane,median:r.median,shoulder:r.shoulder,dash:Object.freeze([...r.dash]),
     edgeLine,pave,rail:pave+.43,widen:pave-MAIN.pave,
+    // Half the barrier's foot, the face cars and debris meet; 0 for none.
+    barrier:r.median>0?FOOT:0,
     centres:Object.freeze(Array.from({length:r.lanes},(_,i)=>r.median+(i+.5)*r.lane)),
     lines:Object.freeze(lines.map(line=>Object.freeze(line))),
     columns:Object.freeze(columns)

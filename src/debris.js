@@ -1,6 +1,6 @@
 import {WIDEN} from './route.js'
 import {Quaternion,Vector3} from 'three'
-import {Ground,verge} from './crash-road.js'
+import {Ground,verge,nearMedian} from './crash-road.js'
 
 const {abs,ceil,exp,max,min,sqrt}=Math
 const previous=new Vector3(),face=new Vector3(),arm=new Vector3()
@@ -171,7 +171,7 @@ export function advance(p,elapsed,field,frame=elapsed){
     if(p.settled)continue
     const l=g.l,y=g.y
     g.locate(p.p,g.d,l)
-    if(g.vault||max(abs(l),abs(g.l))+p.radiusHit>4.35+WIDEN)verge(p,l,y)
+    if(g.vault||max(abs(l),abs(g.l))+p.radiusHit>4.35+WIDEN||nearMedian(l,g.l,p.radiusHit))verge(p,l,y)
     if(abs(g.l)>10.4+WIDEN||g.drop&&g.y<-.32){
       p.age=p.life
       return

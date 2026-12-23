@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-const {crossSection,stripHeight,paintCover,laneTrack,laneGLSL,MAIN,CAMBER}=await import('../src/cross-section.js')
+const {crossSection,stripHeight,paintCover,laneTrack,laneGLSL,MAIN,CAMBER,BARRIER}=await import('../src/cross-section.js')
 
 const root=fileURLToPath(new URL('..',import.meta.url))
 function onMap(id,body){
@@ -16,6 +16,7 @@ test('The main cross-section keeps the old constants exactly',()=>{
   assert.equal(MAIN.pave,4.25)
   assert.equal(MAIN.rail,4.68)
   assert.equal(MAIN.widen,0)
+  assert.equal(MAIN.barrier,0)
   assert.deepEqual([...MAIN.columns],[0,2.36,3.96,4.585])
   // The strip height is the straight line between columns that the
   // roadworks and the tyre casing used to write out by hand.
@@ -35,6 +36,13 @@ test('A wide cross-section places its lines, lanes, edge and rail',()=>{
   for(const {at} of w.lines)assert.ok(w.columns.some(c=>Math.abs(c-at)<1e-9||Math.abs(c-at-.023)<1e-9),`a column at the line ${at}`)
   for(let i=1;i<w.columns.length-1;i++)assert.ok(w.columns[i]-w.columns[i-1]<=2.4+1e-9,'columns at most 2.4 m apart in the lanes')
   assert.ok(Math.abs(w.columns.at(-1)-(14.4+.335))<1e-12)
+  // A median carries the barrier; a centre line does not.
+  assert.equal(w.barrier,.305)
+  assert.equal(crossSection({...wide,median:0}).barrier,0)
+  // The New Jersey shape: 813 mm tall, 610 mm foot, 152 mm top.
+  assert.equal(BARRIER.at(-1)[1],.813)
+  assert.equal(2*BARRIER[0][0],.61)
+  assert.equal(2*BARRIER.at(-1)[0],.152)
   // The strip follows the camber exactly at every column.
   for(const c of w.columns)assert.ok(Math.abs(stripHeight(w,c)-CAMBER*c*c)<1e-12)
 })
@@ -57,6 +65,7 @@ test('Bad cross-sections are refused',()=>{
   assert.throws(()=>crossSection({...wide,lanes:2.5}),/whole number/)
   assert.throws(()=>crossSection({...wide,lane:9}),/road.lane must be/)
   assert.throws(()=>crossSection({...wide,dash:[5,4]}),/paint shorter than period/)
+  assert.throws(()=>crossSection({...wide,median:.4}),/fit the barrier/)
 })
 
 test('A wide map moves the edge, verge, signs, hardware and shaders out',()=>{
@@ -98,4 +107,83 @@ test('A wide map moves the edge, verge, signs, hardware and shaders out',()=>{
   assert.ok(larga.columns.includes(-14.735)&&larga.columns.includes(14.735)&&larga.columns.includes(4.8))
   assert.equal(larga.ownLines,true)
   assert.equal(larga.oldLines,false)
+})
+
+test('A divided road has a median barrier that turns cars and debris back',()=>{
+  const script=`
+    const r=await import('./src/route.js')
+    const {roadData}=await import('./src/road.js')
+    const {Drive,TICK}=await import('./src/drive.js')
+    const {barrierContact}=await import('./src/contact.js')
+    const {ballistic,release,advance}=await import('./src/debris.js')
+    const d=410,c=r.roadPoint(d,0,0)
+    // Vertices of the barrier's top, 813 mm over the centreline.
+    const hard=roadData(400).find(p=>p.name==='hard').packet.position
+    let top=0
+    for(let i=0;i<hard.length;i+=3)
+      if(Math.hypot(hard[i]-c.x,hard[i+2]-c.z)<.4&&Math.abs(hard[i+1]-c.y-.813)<.01)top++
+    const drive=()=>{
+      const events=[]
+      const s=new Drive((kind,data)=>events.push({kind,data}))
+      s.trafficEnabled=false
+      s.select(0)
+      s.reset(d,'drive')
+      return {s,hits:()=>events.filter(e=>e.kind==='impact').map(e=>e.data)}
+    }
+    // A car 55 mm into the barrier's foot, sliding toward it.
+    const pressed=[-1,1].map(side=>{
+      const {s,hits}=drive()
+      Object.assign(s,{vel:25,yaw:0,rot:0,l:side*(r.carriageway.barrier+s.car.edge-.055),sideVel:-side*1.6})
+      barrierContact(s)
+      const [hit]=hits()
+      return {side,gap:Math.abs(s.l)-s.car.edge,sideVel:s.sideVel,vel:s.vel,hit:hit&&{side:hit.side,x:hit.point[0],nx:hit.normal[0],traffic:hit.traffic}}
+    })
+    // A car steered into it at speed stays on its own side.
+    const {s,hits}=drive()
+    Object.assign(s,{vel:30,l:3,yaw:-.08})
+    let lowest=Infinity
+    for(let i=0;i<Math.round(1.5/TICK);i++){
+      s.tick({throttle:.3,turn:-.3})
+      lowest=Math.min(lowest,s.l-s.car.edge)
+    }
+    const steered={lowest,l:s.l,hits:hits().length,side:hits()[0]?.side}
+    // Chips thrown at the centreline, low and high.
+    const chips=[]
+    for(const side of [-1,1])for(const y of [.3,1.2]){
+      const p=Object.assign(ballistic(),{radius:.011,luminance:1,gravity:0,drag:0,age:0,life:2})
+      r.roadPoint(d,side*.8,y,p.p)
+      const h=r.heading(d)
+      p.v.set(Math.cos(h),0,Math.sin(h)).multiplyScalar(-side*9)
+      release(p,d)
+      advance(p,.15)
+      chips.push({side,y,l:p.ground.l,v:p.v.x*Math.cos(h)+p.v.z*Math.sin(h)})
+    }
+    console.log(JSON.stringify({barrier:r.carriageway.barrier,top,pressed,steered,chips}))`
+  const larga=onMap('larga',script)
+  assert.equal(larga.barrier,.305)
+  assert.ok(larga.top>=4,'the barrier is in the road mesh')
+  for(const {side,gap,sideVel,vel,hit} of larga.pressed){
+    assert.ok(hit&&!hit.traffic,'the barrier reports a contact')
+    assert.equal(hit.side,-side,'on the side of the car facing the centre')
+    assert.ok(hit.x*-side>.8&&hit.nx*-side>.96)
+    // The hull stands 11 mm inside the car's edge.
+    assert.ok(gap>.305-.015,'pushed out of the foot')
+    assert.ok(sideVel*-side<1.6,'the slide toward the barrier is checked')
+    assert.ok(vel>23&&vel<=25)
+  }
+  assert.ok(larga.steered.hits>0&&larga.steered.side===-1)
+  assert.ok(larga.steered.l>0&&larga.steered.lowest>.305-.06,'the car never crosses the barrier')
+  for(const {side,y,l,v} of larga.chips){
+    if(y<.813){
+      assert.ok(l*side>.305,'a low chip bounces back')
+      assert.ok(v*side>0)
+    }else assert.ok(l*side< -.4,'a high chip flies over')
+  }
+  for(const id of ['','prova']){
+    const plain=onMap(id,script)
+    assert.equal(plain.barrier,0)
+    assert.equal(plain.top,0)
+    for(const {hit} of plain.pressed)assert.equal(hit,undefined,'no barrier on an undivided road')
+    for(const {side,l} of plain.chips)assert.ok(l*side< -.4,'chips cross the centre line')
+  }
 })

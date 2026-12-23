@@ -13,6 +13,8 @@ import {laneGLSL,glslFloat} from './cross-section.js'
 // route's shader text is unchanged.
 const custom=(main,own)=>customRoad?own:main
 const out=x=>glslFloat(x+WIDEN)
+// Less sky reaches the asphalt beside a median barrier's foot.
+const foot=carriageway.barrier?`-.36*(1.-smoothstep(${glslFloat(carriageway.barrier)},${glslFloat(carriageway.barrier+.6)},lane))`:''
 
 const worldVertex=ripple+/*glsl*/`
 invariant gl_Position;
@@ -208,7 +210,7 @@ void main(){
   }
   float seal=1.-smoothstep(.006,.015,abs(x-${custom(`4.106`,out(4.106))}));
   base*=1.-.15*seal;
-  float occlusion=1.-.44*smoothstep(${custom(`3.96,4.588`,`${out(3.96)},${out(4.588)}`)},lane)-.109*shoulder;
+  float occlusion=1.-.44*smoothstep(${custom(`3.96,4.588`,`${out(3.96)},${out(4.588)}`)},lane)-.109*shoulder${foot};
   float ao;
   vec3 artificial=localLight(P,playerPos,playerDir,brakePower,max(inside,lampsOn),grain,lampOutput[0],ao);
   if(crashLight.w>0.){
