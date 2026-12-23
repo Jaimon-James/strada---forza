@@ -3,7 +3,7 @@
 // Only elevation is stored; the route table provides x, z and heading.
 import * as T from 'three'
 import {binary} from './asset.js'
-import {sidePoint,LENGTH,clamp} from './route.js'
+import {sidePoint,terrainHeight,LENGTH,clamp,mainRoute} from './route.js'
 import {common} from './light.js'
 import {alpineSurface} from './alpine.js'
 
@@ -120,7 +120,21 @@ export class Crinale{
     this.geometry.setDrawRange(start*step,(end-start)*step)
   }
 }
+// Heights x32 on every cross-section, as tools/crinale.mjs bakes them for
+// the main route. A map is surveyed here, when it loads: a few tens of
+// thousands of terrain samples.
+export function surveyCrinale(){
+  const data=new Int16Array(total)
+  let k=0
+  for(let d=lo;d<=hi;d+=pitch)for(const x of offsets){
+    const y=terrainHeight(d,x)
+    if(!Number.isFinite(y)||Math.abs(y)>=1000)throw Error(`Terrain height ${y} at d ${d}, l ${x} is out of range`)
+    data[k++]=Math.round(32*y)
+  }
+  return data
+}
 export async function loadCrinale(u){
+  if(!mainRoute)return new Crinale(u,surveyCrinale())
   const res=await binary('./models/crinale.bin')
   if(!res.ok)throw Error('Missing ridge elevations')
   return new Crinale(u,new Int16Array(await res.arrayBuffer()))

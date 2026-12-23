@@ -2,7 +2,7 @@
 
 Phase 5 of the car port: a plan only. No code has changed for it.
 
-**Status: deferred.** On 2026-12-19 you chose to leave map sections out of the final version of the port. Nothing in this plan is implemented. It stays here for later.
+**Status: deferred.** On 2026-12-19 you chose to leave map sections out of the final version of the port. It stays here for later. Its steps 1–5 are now being done for the freeway plan, with maps written in code: see [MAPS.md](MAPS.md).
 
 **Goal.** Let you drive a short road section that you build in Blender. A section has a centreline, a cross-section, a heightfield and props. It loads in the same local-only way as the Phase 4 cars: dev mode with `local-assets/` present. The production build and the 24 km Passo di Sera route stay exactly as they are.
 

@@ -2,7 +2,8 @@ import * as WorkerModule from './scatter-worker.js?worker&inline'
 import {scatter} from './scatter.js'
 import {roadData} from './road.js'
 import {soilTile,casters} from './soil.js'
-import {CHUNK} from './route.js'
+import {CHUNK,mapId} from './route.js'
+import {WORKER_PREFIX} from './maps/index.js'
 
 // A single worker for both the roadway and its vegetation. One packet in
 // flight keeps the queue bounded when drivers jump between distant sectors.
@@ -13,7 +14,9 @@ export class Landscape {
   constructor(){
     try{
       const SceneryWorker=WorkerModule.default
-      this.worker=typeof Worker==='function'?new SceneryWorker():null
+      // The worker builds its own copy of the route, so it must hear which
+      // map to build. It can't read the page's address; it reads its name.
+      this.worker=typeof Worker==='function'?new SceneryWorker(mapId?{name:WORKER_PREFIX+mapId}:undefined):null
       if(!this.worker)return
       this.worker.onmessage=({data:{kind,index,data}})=>{
         this.busy=false

@@ -134,7 +134,10 @@ export function signage(){
   // enamel plates would wash out their colour on the lower mip levels.
   // Long direction panels get twice the old horizontal resolution.
   c.fillStyle=white;c.fillRect(0,0,atlasSize,atlasSize)
-  for(const {cell,kind,x,y,width,height,label,pad} of new Set(faces)){
+  // A map with fewer stages leaves some direction cells empty.
+  for(const face of new Set(faces)){
+    if(!face)continue
+    const {cell,kind,x,y,width,height,label,pad}=face
     const sheet=kits[kind],{w,h}=sheet
     c.save()
     c.fillStyle=kind==='chevron'?ink:kind==='speed'||kind==='warning'?red:kind==='distance'?white:blue

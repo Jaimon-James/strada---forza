@@ -55,7 +55,18 @@ import {loadStella} from './stella.js'
 import {loadFunivia} from './funivia.js'
 import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
-import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
+import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix,mainRoute} from './route.js'
+
+// The main route's landmarks are baked for its stations. A map has none of
+// them: each stands in as an empty group that ignores its updates.
+function absent(name){
+  const root=new T.Group()
+  root.name=name+' • not on this map'
+  return {root,update(){}}
+}
+const landmark=(name,load)=>mainRoute?load():absent(name)
+// No shore survey on a map: the coast has three empty site lists.
+const coastline=()=>mainRoute?readRiva():[0,1,2].map(()=>new Float32Array(0))
 
 const V=T.Vector3, M=T.Matrix4
 const defaultViews=[
@@ -156,8 +167,8 @@ export class Renderer {
     // The flames follow the game's afterfire (src/afterfire.js, game.afterfire).
     this.exhaust=new ExhaustFlames(this.scene,this.u)
     const [villages,bridges,basin,cockpit,tunnels,funivia,stella,forte,wings,porto,ivy,sprigs,cascade,observatory,timing,understory,relief,strata,bankBeds,crinale,lampGlass,coast]=await Promise.all([
-      loadVillages(this.u,this.r,images),loadBridges(this.u,images),loadBasin(this.u),loadCockpit(this.u),
-      loadTunnels(this.u,images),loadFunivia(this.u),loadStella(this.u,images),loadForte(this.u,images),loadWings(this.u),loadPorto(this.u),loadIvy(this.u),loadSprigs(this.u,habitat),loadCascata(this.u),loadObservatory(this.u),loadTiming(this.u),loadSottobosco(this.u),falesiaData(),pietraData(),argineData(),loadCrinale(this.u),loadLampGlass(this.u),readRiva()
+      landmark('Villages',()=>loadVillages(this.u,this.r,images)),landmark('Bridges',()=>loadBridges(this.u,images)),landmark('Lago di Sera',()=>loadBasin(this.u)),loadCockpit(this.u),
+      landmark('Tunnels',()=>loadTunnels(this.u,images)),landmark('Funivia',()=>loadFunivia(this.u)),landmark('Punta Stella',()=>loadStella(this.u,images)),landmark('Forte',()=>loadForte(this.u,images)),landmark('On the wing',()=>loadWings(this.u)),landmark('Porto',()=>loadPorto(this.u)),loadIvy(this.u),loadSprigs(this.u,habitat),landmark('Cascata',()=>loadCascata(this.u)),landmark('Osservatorio',()=>loadObservatory(this.u)),landmark('Cronometro',()=>loadTiming(this.u)),loadSottobosco(this.u),falesiaData(),pietraData(),argineData(),loadCrinale(this.u),loadLampGlass(this.u),coastline()
     ].map(pending=>Promise.resolve(pending).then(result=>{notify();return result})))
     this.crinale=crinale
     this.lampGlass=lampGlass

@@ -1,4 +1,4 @@
-import {CHUNK,roadPoint,groundPoint,creekWidth,creeks,bridges,tunnels,ranges} from './route.js'
+import {CHUNK,roadPoint,groundPoint,creekWidth,creeks,bridges,tunnels,ranges,mainRoute} from './route.js'
 import {cuts} from './scatter.js'
 
 const {min,max,ceil,sign}=Math
@@ -40,7 +40,9 @@ export function cartography(index){
         contour(b,a,prev[i],relief)
       }
     }
-    if(!covered)throw Error('Missing waterline at '+d)
+    // Every cross-section of the main route reaches the lake. A map may
+    // have no water, and then no shore.
+    if(!covered&&mainRoute)throw Error('Missing waterline at '+d)
     if(ranges(d,creeks)){
       const p=roadPoint(d,(5.6+creekWidth(d))*.5)
       creek.push(p.x,p.z)

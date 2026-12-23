@@ -15,7 +15,7 @@ import {Drive,TICK} from './drive.js'
 import {lineup,colours,paint,ownPaint,paintChoices} from './motor.js'
 import {Afterfire} from './afterfire.js'
 import {cars,setup} from './cars/index.js'
-import {clamp,tunnelShade,sections} from './route.js'
+import {clamp,tunnelShade,sections,mainRoute,savePrefix} from './route.js'
 import {Input} from './input.js'
 import {freshKeys,savedKeys} from './keymap.js'
 import {HUD} from './hud.js'
@@ -36,9 +36,17 @@ let veronaPaints=lineup.map((c,i)=>ownPaint[i]?.verona??c.tint)
 // with the steering assist off. Vite writes these as constants, so the
 // public build keeps Tour.
 const privateCopy=!!(import.meta.env?.DEV||import.meta.env?.MODE==='private')
+// The best time belongs to the road. A map (src/maps/) keeps its own under
+// its own key; the saved settings keep the main route's best untouched.
+const mapBest=mainRoute?null:{key:savePrefix+'-best',route:0}
 function stored(p){
-  if(!ownPaint.some(Boolean))return p
-  const out={...p,paints:[...p.paints],ownPaints:{...p.ownPaints}}
+  let out=p
+  if(mapBest){
+    try{localStorage.setItem(mapBest.key,String(p.best))}catch{}
+    out={...p,best:mapBest.route}
+  }
+  if(!ownPaint.some(Boolean))return out
+  out={...out,paints:[...p.paints],ownPaints:{...p.ownPaints}}
   for(const [i,own] of ownPaint.entries())if(own){
     out.ownPaints[own.design]=p.paints[i]
     out.paints[i]=veronaPaints[i]
@@ -46,6 +54,16 @@ function stored(p){
   return out
 }
 function settings(){
+  const p=savedSettings()
+  if(mapBest&&!staging){
+    mapBest.route=p.best
+    let best=0
+    try{best=Number(localStorage.getItem(mapBest.key))}catch{}
+    p.best=Number.isFinite(best)?clamp(best,0,1e6):0
+  }
+  return p
+}
+function savedSettings(){
   const p={
     sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:privateCopy?2:0,offDefault:privateCopy,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,pops:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,

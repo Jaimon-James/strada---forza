@@ -1,9 +1,19 @@
 import {Vector3, MathUtils} from 'three'
+import {chosenMap} from './maps/index.js'
+import {ROUTE_PAD,checkProfile} from './maps/schema.js'
 export const {clamp,lerp}=MathUtils
 export const mix=lerp
 export const TAU=Math.PI*2
-export const LENGTH=24000, STAGE=4000, CHUNK=80, PAVE=4.25, RAIL=4.68
-export const sections=[
+// The road is the 24 km Passo di Sera route unless a map was chosen
+// (src/maps/index.js). mainRoute is false on a map: the route's fixed
+// places, its baked packs and its landmarks then stay away.
+const map=chosenMap()
+export const mainRoute=!map, mapId=map?map.id:null
+// Saved times, ghosts and the road bookmark belong to one road.
+export const savePrefix=map?'strada-map-'+map.id:'strada-passo-sera'
+export const LENGTH=map?map.length:24000, STAGE=map?map.stage:4000, CHUNK=80, PAVE=4.25, RAIL=4.68
+const passo={}
+passo.sections=[
   {name:'Lago di Sera',label:'Lakeside',start:0},
   {name:'Bosco Verde',label:'Old forest',start:4000},
   {name:'San Luca',label:'The villages',start:8000},
@@ -11,12 +21,16 @@ export const sections=[
   {name:'Passo delle Aquile',label:'Mountain pass',start:16000},
   {name:'Costa d’Oro',label:'Sunset coast',start:20000}
 ]
-export const finishName='Punta Stella'
-export const tunnels=[[1472,1648],[5352,5512],[7112,7352],[10400,10560],[12912,13128],[14800,14944],[16312,16720],[19040,19144],[21136,21336],[22960,23152]]
-export const bridges=[[712,1032],[2896,3128],[5896,6080],[8936,9312],[11304,11576],[14104,14456],[17832,18144],[19712,19928],[20600,20976],[22520,22704],[23592,23792]]
-export const towns=[[2096,2392],[3248,3520],[7792,8544],[9632,9920],[10720,11112],[12128,12400],[15304,15648],[18640,18840],[21456,21920],[23232,23472]]
-export const creeks=[[3720,4676],[4968,5264]]
-export const forests=[[185,593],[1100,1440],[1730,1920],[2512,2776],[3696,5312],[5528,5856],[6224,7056],[7384,7624],[9440,9592],[11592,11960],[12600,12880],[13296,13904],[15016,15208],[15920,16200],[18360,18592],[19360,19648],[22064,22416]]
+passo.finish='Punta Stella'
+passo.tunnels=[[1472,1648],[5352,5512],[7112,7352],[10400,10560],[12912,13128],[14800,14944],[16312,16720],[19040,19144],[21136,21336],[22960,23152]]
+passo.bridges=[[712,1032],[2896,3128],[5896,6080],[8936,9312],[11304,11576],[14104,14456],[17832,18144],[19712,19928],[20600,20976],[22520,22704],[23592,23792]]
+passo.towns=[[2096,2392],[3248,3520],[7792,8544],[9632,9920],[10720,11112],[12128,12400],[15304,15648],[18640,18840],[21456,21920],[23232,23472]]
+passo.creeks=[[3720,4676],[4968,5264]]
+passo.forests=[[185,593],[1100,1440],[1730,1920],[2512,2776],[3696,5312],[5528,5856],[6224,7056],[7384,7624],[9440,9592],[11592,11960],[12600,12880],[13296,13904],[15016,15208],[15920,16200],[18360,18592],[19360,19648],[22064,22416]]
+export const sections=map?map.stages:passo.sections
+export const finishName=map?map.finish:passo.finish
+const own=kind=>map?(map.features?.[kind]??[]).map(r=>r.slice()):passo[kind]
+export const tunnels=own('tunnels'), bridges=own('bridges'), towns=own('towns'), creeks=own('creeks'), forests=own('forests')
 export const ranges=(d,arr,pad=0)=>{
   for(let i=0;i<arr.length;i++){
     const a=arr[i]
@@ -59,7 +73,7 @@ export function timeStr(t){
   return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')
 }
 // All world queries share the same arc length table. Positive offset is the uphill shoulder.
-const pad=1600, size=LENGTH+pad*2+10
+const pad=ROUTE_PAD, size=LENGTH+pad*2+10
 const X=new Float64Array(size), Z=new Float64Array(size), Y=new Float64Array(size),
       A=new Float64Array(size), K=new Float64Array(size), S=new Float64Array(size), B=new Float64Array(size)
 const elevation=[
@@ -74,7 +88,9 @@ function sampleSpline(points,d,i){
   return mix(y,t,f*f*(3-2*f))+f*(1-f)*((1-f)*m0-f*m1)
 }
 const initHeading=[[-1700,0],[-440,-.16],[-189,.31],[-76,-.028],[-12,-.009],[5,.007],[73,.395],[105,.48],[190,-.281],[235,-.336],[317,.385],[376,.416],[468,-.174],[552,-.465],[661,.199],[721,.192],[851,-.354],[999,-.196]]
-function buildPath(){
+// The main route's heading nodes come from a seeded walk; its height is a
+// spline with a little wave on top.
+function passoProfile(){
   const nodes=initHeading.slice()
   const rng=random(0xd66e21)
   let d=999,a=-.196
@@ -90,13 +106,19 @@ function buildPath(){
       a*=.945; nodes.push([d,a])
     }
   }
+  return {heading:nodes,elevation,altitude:(d,y)=>y+1.55*Math.sin(.019*d+.16)+.8*Math.sin(.0083*d+.51)+.117*Math.sin(d*.047)}
+}
+function buildPath(){
+  const profile=map?checkProfile(map,map.profile(),pad):passoProfile()
+  const nodes=profile.heading, height=profile.elevation, detail=profile.altitude
   let gi=0,hi=0
   for(let i=0;i<size;i++){
     const d=i-pad
     while(d>nodes[gi+1][0])gi++
-    while(d>elevation[hi+1][0])hi++
+    while(d>height[hi+1][0])hi++
     A[i]=sampleSpline(nodes,d,gi)
-    Y[i]=sampleSpline(elevation,d,hi)+1.55*Math.sin(.019*d+.16)+.8*Math.sin(.0083*d+.51)+.117*Math.sin(d*.047)
+    const y=sampleSpline(height,d,hi)
+    Y[i]=detail?detail(d,y):y
     if(i>0){
       const theta=(A[i-1]+A[i])*.5
       const len=Math.sqrt(1-(Y[i]-Y[i-1])**2)
@@ -154,7 +176,7 @@ export const creekHead=d=>altitude(d+1.538*Math.sin(.45*d)+.171*Math.sin(1.34*d)
 // Uneven banks left by the plough. Their height also controls the snow
 // coverage in the ground material. Keep the kerbs and bridge joints clear.
 export function drift(d,l){
-  if(d<16732||d>18344)return 0
+  if(!mainRoute||d<16732||d>18344)return 0
   const width=Math.abs(l)
   if(width<4.53||width>8.38)return 0
   const verge=smooth(4.53,5.25,width)*(1-smooth(5.41,8.38,width))
@@ -163,6 +185,7 @@ export function drift(d,l){
   return (.023+.287*smooth(-.223,.794,pile))*line*verge
 }
 export function terrainHeight(d,l){
+  if(map)return map.terrain(d,l,ground)
   if(l< -32){
     // Continue the road section down to the actual water level. The old
     // profile resumed climbing offshore and was cut off at a constant
@@ -248,6 +271,8 @@ export function terrainHeight(d,l){
   if(l< -29)final-=(-(l+29)/54)*Math.max(0,final+5)*.81
   return final
 }
+// What a map's terrain(d, l, road) may use.
+const ground=Object.freeze({altitude,bank,heading,grade,curve,smooth,noise,clamp,mix,PAVE,RAIL})
 export function groundPoint(d,l,h=0){
   const v=sidePoint(d,l);v.y=terrainHeight(d,l)+h
   return v
