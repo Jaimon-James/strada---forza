@@ -3,11 +3,13 @@
 import {signPocket} from './sign-sites.js'
 import {cascadeClearing} from './falls-site.js'
 import {CHUNK,TAU,blend,bridges,towns,tunnels,forests,creekExtent,creekWidth,creekHead,
-  drift,random,ranges,heading,noise,smooth,clamp} from './route.js'
+  drift,random,ranges,heading,noise,smooth,clamp,mainRoute} from './route.js'
 
 const {abs,min,max,sin,cos,atan2,sqrt}=Math
 function protectedView(d,s){
   if(ranges(d,bridges,28)||ranges(d,tunnels,12)||ranges(d,towns,6))return true
+  // The views kept open at the main route's harbour, pass and finish.
+  if(!mainRoute)return false
   if(s<0)return d>8657&&d<8890||d>17058&&d<17224||d>18198&&d<18271||d>23878&&d<24135
   return d>18161&&d<18216||d>17264&&d<17294||d>23944&&d<24021
 }

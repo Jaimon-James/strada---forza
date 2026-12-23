@@ -2,7 +2,7 @@ import {Matrix4,Quaternion,Euler,Vector3 as V} from 'three'
 import {signPocket} from './sign-sites.js'
 import {cascadeClearing} from './falls-site.js'
 import {streamStone} from './creek.js'
-import {drift,creekExtent,creekHead,creekWidth,CHUNK,TAU,blend,bridges,towns,tunnels,forests,ranges,stageAt,random,noise,groundPoint,roadPoint,mix,smooth,heading,grade,bank,clamp} from './route.js'
+import {drift,creekExtent,creekHead,creekWidth,CHUNK,TAU,blend,bridges,towns,tunnels,forests,ranges,stageAt,random,noise,groundPoint,roadPoint,mix,smooth,heading,grade,bank,clamp,mainRoute} from './route.js'
 
 import {cuts} from './verge-ground.js'
 import {underplant} from './underplant.js'
@@ -54,7 +54,9 @@ export function scatter(index){
   const rng=random(index*359+7878),u=(a,b)=>a+(b-a)*rng()
   const records=new Float32Array(3600*STRIDE)
   let n=0
-  const sector=stageAt(start)
+  // Planting follows the main route's stages. A map is planted like the
+  // lakeside stage throughout.
+  const sector=mainRoute?stageAt(start):0
   const ground=sampler(),treeSites=[]
   const mat=new Matrix4(),q=new Quaternion(),e=new Euler(),dims=new V()
   function put(id,p,x,y,z,rot,bri=1,tint=1,tilt=0,roll=0,attr=0){
@@ -70,7 +72,7 @@ export function scatter(index){
     n+=STRIDE
   }
   // Protect the survey envelopes of the final promenade and the high lift.
-  const plaza=(d,l)=>l<0?d>=23882&&d<24132:d>=23947&&d<24018&&l<14
+  const plaza=(d,l)=>mainRoute&&(l<0?d>=23882&&d<24132:d>=23947&&d<24018&&l<14)
   function tree(d,l,id,h,a,far=false){
     if(Math.abs(l)<24&&ranges(d,towns,7))return
     const p=ground(d,l,far?-.688:-.471)
@@ -89,11 +91,11 @@ export function scatter(index){
     if(plaza(d,l)||cascadeClearing(d,l,3.8)||!far&&signPocket(d,l,1.33*girth,.88*girth)>.01)return
     if(l>0&&creekExtent(d)>.226&&l<creekWidth(d)+.21)return
     // The slipway and the sight line to the moored boats at Porto.
-    if(d>=8660&&d<8886&&l<0)return
+    if(mainRoute&&d>=8660&&d<8886&&l<0)return
     // Keep tree trunks off the observatory terrace and the view from the bend.
-    if(d>=18210&&d<18254&&l<0||d>=18166&&d<18211&&l>0&&l<13)return
-    if(d>17060&&d<17220&&l<0)return
-    if(d>17175&&d<17485&&Math.abs((p.x-92.258)*.961262+(p.z+16393.312)*.275637)<(d>17420?16:11))return
+    if(mainRoute&&(d>=18210&&d<18254&&l<0||d>=18166&&d<18211&&l>0&&l<13))return
+    if(mainRoute&&d>17060&&d<17220&&l<0)return
+    if(mainRoute&&d>17175&&d<17485&&Math.abs((p.x-92.258)*.961262+(p.z+16393.312)*.275637)<(d>17420?16:11))return
     // A trunk resting on a steep face can expose a whole root fan.
     // Test the footprint against the very same two triangles as the bank.
     if(!far){
@@ -125,8 +127,8 @@ export function scatter(index){
     let l=s*(offset+footprint)+(s>0&&id<9?creekExtent(d)*(creekWidth(d)-4.993):0)
     if(h>.25)l+=s*signPocket(d,l,1.24*depth+.6*w,footprint*.937)
     if(cascadeClearing(d,l,Math.min(5.5,depth)))return
-    if(plaza(d,l)||s>0&&d>17269&&d<17286&&id<9)return
-    if(s<0&&d>17060&&d<17220&&h>1.14)return
+    if(plaza(d,l)||mainRoute&&s>0&&d>17269&&d<17286&&id<9)return
+    if(mainRoute&&s<0&&d>17060&&d<17220&&h>1.14)return
     const base=ground(d,l,-h*(s>0?.48:.411))
     const lower=ground(d,s*Math.max(4.619,Math.abs(l)-footprint*.679))
     if(base.y-lower.y>h*.823)base.y=lower.y+h*.716
@@ -219,7 +221,7 @@ export function scatter(index){
       put(16,p,u(.49,1.01),1,u(.739,1.83),-heading(d),u(.76,1.136),1,grade(d),bank(d)-.00234*l)
     }
   }
-  if(start<5296&&end>3688){
+  if(mainRoute&&start<5296&&end>3688){
     for(let i=start/2;i<end/2;i++){
       const {d,l,r,j,yaw,height,gloss}=streamStone(i)
       const ext=creekExtent(d)
@@ -229,7 +231,8 @@ export function scatter(index){
       put(j,p,r*.859,r*height,r*1.14,-heading(d)+yaw,gloss,.953,yaw*.386,.127)
     }
   }
-  for(const [d,l,id,h,a] of firstTrees)if(d>=start&&d<end)tree(d,l,id,h,a)
+  // Hand-placed trees around the main route's start line.
+  if(mainRoute)for(const [d,l,id,h,a] of firstTrees)if(d>=start&&d<end)tree(d,l,id,h,a)
   // A separate seed keeps the larger tree and rock survey invariant.
   const blades=random(index*557+1687)
   for(const s of [-1,1]){

@@ -1,6 +1,6 @@
 // Passo Sera route survey. Distances are even so each fixture belongs to
 // exactly one road strip, including at a streaming boundary.
-import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp} from './route.js'
+import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp,mainRoute,sections} from './route.js'
 import {socketHeight} from './verge-ground.js'
 import {shortRun,tunnelCell} from './sign-layout.js'
 
@@ -9,18 +9,19 @@ const stations=new Map()
 // Local survey corrections in metres. The two tunnel wing walls extend
 // past the nominal exits. Keep the warning beyond the guardrail return
 // at the first one and clear both sight lines on the high-pass bend.
-const warningSites=new Map([[7374,7384],[16732,16792]])
+// All three survey lists belong to the main route; a map has none.
+const warningSites=new Map(mainRoute?[[7374,7384],[16732,16792]]:[])
 // Keep the high-pass run evenly spaced. At two bridge entrances the
 // chevrons move past the enamel name plate, preserving its sight line.
-const markerSites=new Map([
+const markerSites=new Map(mainRoute?[
   [16730,16738],[16744,16752],[16758,16766], // high-pass tunnel wing
   [17822,17828],[17836,17840],[17850,17854], // Viadotto delle Aquile
   [18158,18156], // flared coping at the far end of the deck
   [22512,22520],[22526,22532] // Ponte della Torre
-])
+]:[])
 // Let the low bumper camera see the Vallombrosa distance plate over
 // the guardrail and keep the Aquile chevron below the bridge name.
-const heightAdjustments=new Map([[7044,.32],[17828,-.082]])
+const heightAdjustments=new Map(mainRoute?[[7044,.32],[17828,-.082]]:[])
 const outskirts=d=>ranges(d,tunnels,11)||ranges(d,bridges,26)||ranges(d,towns,7)
 const sectionAt=d=>Math.abs(d-Math.round(d/STAGE)*STAGE)
 const reserved=(d,s,pad)=>{
@@ -59,7 +60,7 @@ function townBoard(n){
   // Keep the entire swept panel clear of the hillside and provide room
   // for both posts. Prefer a fairly level shoulder with usable sight lines.
   for(let d=end-46;d>=end-456;d-=2){
-    if(d>23845||outskirts(d)||reserved(d,0,20))continue
+    if(mainRoute&&d>23845||outskirts(d)||reserved(d,0,20))continue
     for(const s of [-1,1]){
       const x=s*6.48
       const top=roadPoint(d,x).y
@@ -96,7 +97,8 @@ function survey(){
       break
     }
   }
-  for(let i=1;i<=6;i++)townBoard(i)
+  // One direction board before each stage's end: the next stage, or the finish.
+  for(let i=1;i<=sections.length;i++)townBoard(i)
   // Advance warnings identify a real sequence of bends. The inset at the
   // lakeside start is deliberately on the approach to the first S curve.
   place(12,1,'warning',2,6)
@@ -105,7 +107,7 @@ function survey(){
     if(sample-last<275)continue
     const d=warningSites.get(sample)??sample
     if(outskirts(d)||reserved(d,0,50)||sectionAt(d)<18||d%44===0)continue
-    const k=curve(d+54),pass=d>15770&&d<18680
+    const k=curve(d+54),pass=mainRoute&&d>15770&&d<18680
     if(abs(k)<.00565&&(!pass||d-last<440))continue
     if(blindBend(d))continue
     const steep=pass||terrainHeight(d,11)-altitude(d)>5.5
@@ -178,7 +180,7 @@ for(const site of roadSigns){
   }
   // The bank below the coastal apex drops a full storey. A tree rooted
   // there can reach across the marker with its first low fork.
-  const clearance=site.d===20062?1.731:site.half+.204
+  const clearance=mainRoute&&site.d===20062?1.731:site.half+.204
   for(let d=site.d-1;d<=site.d+1;d++)row[offset+d]=Math.max(row[offset+d],abs(site.x)+clearance)
 }
 // Called after sampling each candidate, so moving a rock never re-seeds

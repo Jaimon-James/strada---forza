@@ -23,6 +23,14 @@ An unknown id prints a warning and drives the main route.
 - `src/renderer.js` loads none of the main route's landmarks on a map: villages, bridges, tunnels, the lake, the cable car, Punta Stella, the fort, the birds, the harbour, the waterfall, the observatory, the timing gantries and the shore survey. Each is an empty stand-in.
 - The far terrain (`src/crinale.js`) is surveyed from the map's terrain when it loads. `tools/crinale.mjs` bakes only the main route.
 - The minimap draws no shore when a map has no lake.
+- Modules that know the main route's own places switch them off on a map (`mainRoute` false):
+  - the harbour, observatory, pass and finish clearings in the scatter, banks, beds and undergrowth;
+  - the creek and the waterfall clearing;
+  - the snow poles, the pass's sparse planting and its late snow;
+  - the sign survey corrections, and the bells, gulls, alpine birds, lake, coast and bridge-stay sounds;
+  - drains, studs, rails and roadworks that stop at the main route's finish plaza.
+- The timing stripes and the chequered finish line on the road follow `STAGE` and `LENGTH`.
+- One direction board stands before the end of each stage, so a map with fewer stages has fewer boards.
 - Each map saves its own times, ghost, split times and road bookmark under `strada-map-<id>-…` keys. Its best time goes there too. The settings (controls, paints) stay shared, and they keep the main route's best time untouched.
 
 ## A map's shape
@@ -38,5 +46,6 @@ See the comment at the top of `src/maps/schema.js`. `checkMap` enforces:
 
 ## Not done yet
 
-- **Fixed stations.** Some modules still compare `d` with the main route's stations: signs, roadworks, sound cues and parts of the scatter. On a map these show up in the wrong places. Next piece of step 1.
+- **Bridges, tunnels, towns and creeks on a map.** Their meshes are baked for the main route, so a map's lists stay empty for now. Forests work.
+- **Lighting and sky.** They are still set for the lake valley, and the sky keeps its mountain silhouettes.
 - **Road width.** The road is still 8.5 m with two lanes (step 2).

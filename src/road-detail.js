@@ -1,4 +1,4 @@
-import {ranges,bridges,towns,tunnels,clamp,smooth} from './route.js'
+import {ranges,bridges,towns,tunnels,clamp,smooth,mainRoute} from './route.js'
 
 // World-space stations shared by wheel contact, audio, and the streamed
 // road. Both types of cover span the joint between two pavement triangles.
@@ -6,11 +6,11 @@ export const drainLane=4.187,buttonLane=4.056
 export const drainStep=46,buttonStep=16
 export const drainStart=22,buttonStart=10
 export function drainAt(d){
-  return d>=0&&(d-drainStart)%drainStep===0&&d<23920&&
+  return d>=0&&(d-drainStart)%drainStep===0&&(!mainRoute||d<23920)&&
     !ranges(d,tunnels,6)&&!ranges(d,towns,6)&&!ranges(d,bridges,6)
 }
 export function studAt(d){
-  return d>=0&&(d-buttonStart)%buttonStep===0&&d<23914&&!drainAt(d)&&
+  return d>=0&&(d-buttonStart)%buttonStep===0&&(!mainRoute||d<23914)&&!drainAt(d)&&
     !ranges(d,tunnels,5)&&!ranges(d,towns,4)&&!ranges(d,bridges,6)
 }
 // Sweep each contact patch past the feature instead of testing a single

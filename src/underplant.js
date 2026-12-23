@@ -2,7 +2,7 @@
 // populations untouched. Placement runs in the road survey worker and
 // always uses the same triangle interpolation as the rendered banks.
 import {altitude,bank,blend,bridges,CHUNK,creekExtent,creekHead,creekWidth,drift,forests,heading,
-  noise,random,ranges,smooth,TAU,towns,tunnels} from './route.js'
+  noise,random,ranges,smooth,TAU,towns,tunnels,mainRoute} from './route.js'
 import {signPocket} from './sign-sites.js'
 import {cascadeClearing} from './falls-site.js'
 
@@ -14,6 +14,8 @@ export const tips=[.811,.96,1.121]
 const sites=[38,42,45]
 function clearing(d,s){
   if(ranges(d,bridges,26)||ranges(d,tunnels,8)||ranges(d,towns,7))return true
+  // The views kept open at the main route's harbour, pass and finish.
+  if(!mainRoute)return false
   if(s<0)return d>8657&&d<8890||d>17058&&d<17224||d>18204&&d<18265||d>23878&&d<24135
   return d>18161&&d<18216||d>17264&&d<17294||d>23944&&d<24021
 }
@@ -80,7 +82,7 @@ export function underplant(index,ground,put){
       if(clearing(d,s))continue
       const wood=blend(d,forests,67)
       const river=s===1?creekExtent(d):0
-      const high=smooth(16540,16860,d)*(1-smooth(18176,18420,d))
+      const high=mainRoute?smooth(16540,16860,d)*(1-smooth(18176,18420,d)):0
       // Keep views of the lake between the shrubs. The back bank of a
       // creek, by contrast, has a high water table and broad thickets.
       const thicket=noise(d*.129,s*31.14+species*1.323)

@@ -1,3 +1,4 @@
+import {mainRoute} from './route.js'
 import {asset} from './asset.js'
 import {engineBank,motorWorklet,MotorSynth} from './engine.js'
 import {AcousticCues} from './sonic-cues.js'
@@ -405,7 +406,7 @@ export class AudioDirector{
     this.cues.shoulder(s,prev)
     if(state.bridge)this.cues.joints(s,prev)
     if(state.village||state.bridge)this.cues.bell(s)
-    if(s.time>this.bird&&state.speed<(s.d>23472?26:21)&&state.tunnel<.18){
+    if(s.time>this.bird&&state.speed<(mainRoute&&s.d>23472?26:21)&&state.tunnel<.18){
       this.bird=s.time+6.6+this.cues.rng()*11-2*state.forest+7*state.rain
       if(state.rain<.56)this.cues.bird(state,s)
     }

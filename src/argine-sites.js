@@ -2,7 +2,7 @@
 // Kept independent of the existing tree RNG: seeding the tussocks will never
 // move a bridge, an outcrop or the tree that shelters them.
 import {Vector3,Matrix4} from 'three'
-import {CHUNK,blend,bridges,towns,tunnels,forests,drift,creekWidth,creekHead,creekExtent,random,noise,ranges,heading} from './route.js'
+import {CHUNK,blend,bridges,towns,tunnels,forests,drift,creekWidth,creekHead,creekExtent,random,noise,ranges,heading,mainRoute} from './route.js'
 import {signPocket} from './sign-sites.js'
 import {cascadeClearing} from './falls-site.js'
 
@@ -12,6 +12,8 @@ const {cos,sin,abs,min,max}=Math
 export const envelopes=[[.759,.659,.769],[.596,.646,.824],[.686,.425,.932]]
 function openBank(d,side){
   if(ranges(d,bridges,28)||ranges(d,tunnels,9)||ranges(d,towns,7.5))return false
+  // The main route's own places: the alpine band, the harbour and the finish.
+  if(!mainRoute)return true
   if(d>16708&&d<18378)return false
   if(side<0)return !(d>8657&&d<8890||d>23878&&d<24135)
   return d<23944||d>24021

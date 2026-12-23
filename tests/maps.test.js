@@ -110,3 +110,36 @@ test('A chosen map replaces the route, its lists and its far terrain',()=>{
   assert.ok(got.far,'the far terrain is surveyed from the map')
   assert.deepEqual(got.plates,['RETTILINEO','ARRIVO'])
 })
+
+test("A map builds its road and scenery with none of the main route's places",()=>{
+  const script=`
+    const r=await import('./src/route.js')
+    const {roadData}=await import('./src/road.js')
+    const {scatter}=await import('./src/scatter.js')
+    const {cascadeClearing,FALL}=await import('./src/falls-site.js')
+    const {markerSite}=await import('./src/alpine.js')
+    const {drainAt}=await import('./src/road-detail.js')
+    const kinds=new Set(),counts=[]
+    for(let i=-20;i<=Math.ceil(r.LENGTH/r.CHUNK)+20;i++){
+      for(const {name} of roadData(i*r.CHUNK))kinds.add(name)
+      counts.push(scatter(i).length)
+    }
+    let poles=0
+    for(let d=16000;d<18400;d++)if(markerSite(d))poles++
+    console.log(JSON.stringify({main:r.mainRoute,kinds:[...kinds],scattered:counts.reduce((a,b)=>a+b,0),
+      clearing:cascadeClearing(FALL,10),poles,drainsPastStella:drainAt(23942)}))`
+  const map=onMap('prova',script)
+  assert.equal(map.main,false)
+  assert.ok(!map.kinds.includes('stream'),'no creek beside the road')
+  assert.ok(map.scattered>0,'the map is planted')
+  assert.equal(map.clearing,false,'no clearing for the waterfall')
+  assert.equal(map.poles,0,'no snow poles from the pass')
+  assert.equal(map.drainsPastStella,true,'drains run on past the main route\'s finish plaza')
+  if(process.env.STRADA_MAP)return
+  const main=onMap('',script)
+  assert.equal(main.main,true)
+  assert.ok(main.kinds.includes('stream'),'the main route keeps its creek')
+  assert.equal(main.clearing,true)
+  assert.ok(main.poles>0)
+  assert.equal(main.drainsPastStella,false)
+})

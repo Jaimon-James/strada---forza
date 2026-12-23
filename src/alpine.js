@@ -1,13 +1,15 @@
 import {signAt,signPocket} from './sign-sites.js'
-import {roadPoint,bridges,tunnels,towns,ranges,curve,random} from './route.js'
+import {roadPoint,bridges,tunnels,towns,ranges,curve,random,mainRoute} from './route.js'
 
 // Late snow above the tree line. Compute the boundary in fixed world
 // coordinates so the coverage cannot slide as the eye moves. The same
 // field shades the hillside, exposed rocks and their lower-cost reflections.
+// The band belongs to the main route's pass: a map has no late snow.
+const snowBand=mainRoute?`float latitude=smoothstep(14460.,15740.,-p.z)*(1.-smoothstep(17450.,18890.,-p.z));
+  return latitude*smoothstep(291.,362.,p.y);`:`return 0.;`
 export const alpineSurface=/*glsl*/`
 float highPass(vec3 p){
-  float latitude=smoothstep(14460.,15740.,-p.z)*(1.-smoothstep(17450.,18890.,-p.z));
-  return latitude*smoothstep(291.,362.,p.y);
+  ${snowBand}
 }
 // Drift on the metre scale, then let granular melt expose the stone along
 // the snow line. The final noise channel comes from each host's existing
@@ -32,7 +34,7 @@ vec3 firn(float grain,float shade){
 `
 
 export function markerSite(d){
-  if(d<16040||d>18336||d%34!==8||ranges(d,tunnels,14)||ranges(d,bridges,21)||ranges(d,towns,6))return false
+  if(!mainRoute||d<16040||d>18336||d%34!==8||ranges(d,tunnels,14)||ranges(d,bridges,21)||ranges(d,towns,6))return false
   // Leave sight lines to the large warnings and the apex chevrons open.
   if(d%44===0)return false
   for(let i=d-6;i<=d+6;i+=2)if(signAt(i))return false

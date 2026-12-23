@@ -3,15 +3,16 @@ import {contactFrame} from './damage-core.js'
 import {crossing} from './bays.js'
 import {setup} from './chassis.js'
 import {soundCharacters} from './cars/index.js'
-import {bridges,clamp,random,ranges,smooth} from './route.js'
+import {bridges,clamp,random,ranges,smooth,mainRoute} from './route.js'
 import {railAt} from './sonic-state.js'
 
 const {abs,max,min}=Math
-const bells=[
+// The main route's church bells; a map has none.
+const bells=mainRoute?[
   // road metre, side of road, strike note, second stroke delay
   [3362,1,415.30,0],[8226,-1,329.63,1.08],[9118,-1,277.18,1.31],
   [21773,-1,369.99,0],[22641,1,392,.901]
-]
+]:[]
 const chirps=[
   [[0,.14,2190,3320,2640],[.18,.093,2960,2610,2140],[.32,.19,1730,2540,2520]],
   [[0,.27,1650,2220,2110],[.391,.22,2170,2220,1700]],
@@ -530,8 +531,8 @@ export class AcousticCues{
   bird(state,s){
     if(this.flock||this.ring||this.ids.size>58)return
     const r=this.rng
-    const key=s.d>23472?'gull':state.village>.6?'dove':
-      s.d>15800&&s.d<20100&&state.forest<.4?'alpine':'song'
+    const key=mainRoute&&s.d>23472?'gull':state.village>.6?'dove':
+      mainRoute&&s.d>15800&&s.d<20100&&state.forest<.4?'alpine':'song'
     const flying=key==='gull'||key==='alpine'
     const gain=key==='song'?.0061+.0068*state.forest:key==='gull'?.0151:.0139
     const amp=gain*(1-state.tunnel)*smooth(flying?28:22.5,3,state.speed)*smooth(.56,.04,state.rain)

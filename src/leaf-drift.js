@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {blend,forests,towns,tunnels,bridges,ranges,roadPoint,TAU,smooth,clamp} from './route.js'
+import {blend,forests,towns,tunnels,bridges,ranges,roadPoint,TAU,smooth,clamp,mainRoute,STAGE} from './route.js'
 import {bladeWidths} from './leaf-blade.js'
 import {drainAt,studAt} from './road-detail.js'
 
@@ -18,7 +18,7 @@ export class LeafStream{
   }
 }
 function density(d){
-  if(d>15900&&d<18600||ranges(d,tunnels,16)||ranges(d,bridges,24)||ranges(d,towns,6))return 0
+  if(mainRoute&&d>15900&&d<18600||ranges(d,tunnels,16)||ranges(d,bridges,24)||ranges(d,towns,6))return 0
   return max(blend(d,forests,47),d<115?.57:.04)
 }
 function record(){
@@ -103,7 +103,7 @@ function hardware(d,l){
   return l>4&&gap<.432&&drainAt(mark)||abs(l)<4.248&&gap<.193&&studAt(mark)
 }
 function timedStripe(d){
-  return abs(d-Math.round(d/4000)*4000)<.685
+  return abs(d-Math.round(d/STAGE)*STAGE)<.685
 }
 
 // Gusts pile leaves beside the kerb, then comb little tails of them

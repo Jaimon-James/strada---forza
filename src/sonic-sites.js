@@ -1,13 +1,14 @@
 // Distances, stream beds, lift timing and bridge portals are shared with
 // their meshes. All spatial queries happen once per game frame. The audio
 // processor only gets a small set of gains, a pan and a frequency ratio.
-import {altitude,clamp,creekExtent,creekHead,creekWidth,heading,noise,roadPoint,smooth} from './route.js'
+import {altitude,clamp,creekExtent,creekHead,creekWidth,heading,noise,roadPoint,smooth,mainRoute} from './route.js'
 import {FALL,IMPACT} from './falls-site.js'
 import {streamStone} from './creek.js'
 import {sampleCarrier} from './funivia.js'
 
 const {abs,cos,sin,hypot,min,max,floor}=Math
-const stays=[768,874,978,20662,20788,20914,23642,23742]
+// Bridge cable stays, lake and coast: the main route's places only.
+const stays=mainRoute?[768,874,978,20662,20788,20914,23642,23742]:[]
 
 // Convert a rope support's horizontal coordinate to the exact distance
 // along the hanging rope. Each grip crosses both banks once per circuit.
@@ -71,8 +72,8 @@ export class Roadside{
 
     // Sound from the shore spreads along the downhill edge. Woods and
     // buildings mask the distant wash until a gap opens up at a bridge.
-    const coast=smooth(20900,23650,d)
-    const lake=smooth(3700,3520,d)+smooth(7352,7480,d)*smooth(12480,12320,d)
+    const coast=mainRoute?smooth(20900,23650,d):0
+    const lake=mainRoute?smooth(3700,3520,d)+smooth(7352,7480,d)*smooth(12480,12320,d):0
     if(lake||coast){
       const water=max(coast,.62*smooth(95,21,height)*lake)
       const cover=1-.914*forest-.71*state.village

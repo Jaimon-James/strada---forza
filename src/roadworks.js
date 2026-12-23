@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {bank,bridges,heading,RAIL,ranges,roadPoint,terrainHeight} from './route.js'
+import {bank,bridges,heading,RAIL,ranges,roadPoint,terrainHeight,mainRoute} from './route.js'
 import {signAt} from './sign-sites.js'
 import {roadHardware,metalTones} from './road-hardware.js'
 import {drainAt,drainLane,studAt,buttonLane} from './road-detail.js'
@@ -76,7 +76,7 @@ export function vergeItems(b,d){
   if(studAt(d))for(const s of [-1,1]){
     stamp(b,'button',d,s*buttonLane,1,1,bevelLevel(buttonLane),true)
   }
-  if(d%44||d>=23938||railKind(d,1)||railKind(d-2,1)||ranges(d,bridges,26))return
+  if(d%44||mainRoute&&d>=23938||railKind(d,1)||railKind(d-2,1)||ranges(d,bridges,26))return
   // Keep the marker clear of the terminal curl and all sign brackets.
   for(const delta of [-2,0,2])if(signAt(d+delta)?.side>0)return
   const x=4.854

@@ -4,7 +4,7 @@
 // The vertex data stays on the GPU for the entire drive.
 import * as T from 'three'
 import {binary} from './asset.js'
-import {blend,forests,heading,roadPoint,smooth,terrainHeight} from './route.js'
+import {blend,forests,heading,roadPoint,smooth,terrainHeight,mainRoute} from './route.js'
 import {common} from './light.js'
 import {cuts} from './scatter.js'
 
@@ -100,7 +100,7 @@ export async function loadIvy(u){
   function update(nature,d,orbit=false){
     const eye=u.eyePos.value
     const density=Math.min(1,Math.max(.7,nature.density??1))
-    if(d>14960&&d<19860){
+    if(mainRoute&&d>14960&&d<19860){
       root.visible=false
       geometry.setDrawRange(0,0)
       previousSurvey=-Infinity
@@ -284,6 +284,8 @@ function sample(seed,id){
 }
 
 function season(d,wood){
+  // A map has no snow lines or coast: the main valley's growth throughout.
+  if(!mainRoute)return Math.min(.937,.697+.238*wood)
   // Sparse growth near exposed coastlines, with a continuous retreat
   // below both snow lines. The shade under old trees favours longer vines.
   const temperate=1-smooth(13810,14910,d)+smooth(19910,20590,d)

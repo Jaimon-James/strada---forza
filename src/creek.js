@@ -1,4 +1,4 @@
-import {creekHead,creekWidth,creekExtent,noise,random,roadPoint,smooth,clamp,heading,curve} from './route.js'
+import {creekHead,creekWidth,creekExtent,noise,random,roadPoint,smooth,clamp,heading,curve,mainRoute} from './route.js'
 
 import {FALL,IMPACT} from './falls-site.js'
 
@@ -13,7 +13,7 @@ export function streamStone(index){
   return {d,l,r,j:9+(u()>.5),yaw:u()-.5,height:.42+u()*.548,gloss:.723+u()*.347}
 }
 export function creekMesh(g,start,end){
-  if(start>5296||end<3688)return
+  if(!mainRoute||start>5296||end<3688)return
   const stones=[]
   for(let i=start/2-3;i<=end/2+3;i++)stones.push(streamStone(i))
   const n=19
